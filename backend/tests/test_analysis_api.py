@@ -1,3 +1,4 @@
+import asyncio
 import unittest
 from unittest.mock import patch
 
@@ -132,3 +133,42 @@ class AnalysisApiTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 429)
         self.assertEqual(raised.exception.headers["Retry-After"], "60")
         self.assertEqual(analyze_request.call_count, 1)
+
+
+class CorsTests(unittest.TestCase):
+    def test_vite_fallback_port_passes_cors_preflight(self):
+        origin = b"http://127.0.0.1:5174"
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0", "spec_version": "2.3"},
+            "http_version": "1.1",
+            "method": "OPTIONS",
+            "scheme": "http",
+            "path": "/api/analyze",
+            "raw_path": b"/api/analyze",
+            "query_string": b"",
+            "root_path": "",
+            "headers": [
+                (b"origin", origin),
+                (b"access-control-request-method", b"POST"),
+                (b"access-control-request-headers", b"content-type"),
+            ],
+            "client": ("127.0.0.1", 12345),
+            "server": ("127.0.0.1", 8000),
+        }
+        messages = []
+
+        async def receive():
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def send(message):
+            messages.append(message)
+
+        asyncio.run(app(scope, receive, send))
+
+        response = messages[0]
+        self.assertEqual(response["status"], 200)
+        self.assertEqual(
+            dict(response["headers"])[b"access-control-allow-origin"],
+            origin,
+        )

@@ -1515,7 +1515,7 @@ textarea:focus-visible {
 
   .br-breadcrumbs {
     gap: 7px;
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .br-page {
@@ -1533,13 +1533,19 @@ textarea:focus-visible {
 
   .br-page-description {
     margin-top: 8px;
-    font-size: 11px;
+    font-size: 12px;
+  }
+
+  .br-section-intro p,
+  .br-panel-heading p,
+  .br-section-heading > div > p {
+    font-size: 12px;
   }
 
   .br-sample-pill {
     gap: 6px;
     padding: 7px 8px;
-    font-size: 8px;
+    font-size: 9px;
   }
 
   .br-request-panel,
@@ -1557,6 +1563,7 @@ textarea:focus-visible {
 
   .br-request-form textarea {
     min-height: 165px;
+    font-size: 13px;
   }
 
   .br-request-actions {
@@ -1569,13 +1576,31 @@ textarea:focus-visible {
 
   .br-character-count {
     padding-top: 10px;
-    font-size: 9px;
+    font-size: 11px;
+  }
+
+  .button.br-secondary-button,
+  .button.br-clear-button {
+    min-height: 40px;
+    font-size: 12px;
   }
 
   .button.br-primary-button {
-    min-height: 36px;
-    padding: 0 10px;
-    font-size: 10px;
+    min-height: 40px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+
+  .br-preview-note {
+    font-size: 11px;
+  }
+
+  .br-analysis-state strong {
+    font-size: 12px;
+  }
+
+  .br-analysis-state small {
+    font-size: 11px;
   }
 
   .br-section-heading {
@@ -1597,7 +1622,25 @@ textarea:focus-visible {
   }
 
   .br-requirement-list li {
-    font-size: 10px;
+    font-size: 12px;
+  }
+
+  .br-requirement-description,
+  .br-requirement-empty {
+    font-size: 11px;
+  }
+
+  .br-copy-control {
+    min-height: 36px;
+  }
+
+  .button.br-copy-button {
+    min-height: 36px;
+    font-size: 11px;
+  }
+
+  .br-copy-status {
+    font-size: 11px;
   }
 
   .br-brief-fields {
@@ -1607,6 +1650,19 @@ textarea:focus-visible {
 
   .br-field-wide {
     grid-column: auto;
+  }
+
+  .br-field > span {
+    font-size: 12px;
+  }
+
+  .br-field > small {
+    font-size: 11px;
+  }
+
+  .br-field input,
+  .br-field textarea {
+    font-size: 13px;
   }
 
   .br-panel-heading {
@@ -1621,12 +1677,17 @@ textarea:focus-visible {
     align-items: flex-start;
   }
 
+  .br-save-hint,
+  .br-progress {
+    font-size: 11px;
+  }
+
   .br-check-row {
     gap: 8px;
   }
 
   .br-check-row > span:last-child {
-    font-size: 9px;
+    font-size: 12px;
   }
 
   .br-deliverables-list > li {
@@ -1634,7 +1695,7 @@ textarea:focus-visible {
   }
 
   .br-deliverables-list .br-copy-button {
-    width: 28px;
+    width: 36px;
     overflow: hidden;
     padding: 0;
     color: transparent;
@@ -1656,12 +1717,41 @@ textarea:focus-visible {
     height: 26px;
   }
 
+  .br-question-summary strong {
+    font-size: 12px;
+  }
+
+  .br-question-summary small {
+    font-size: 11px;
+  }
+
   .br-question-content h3 {
-    font-size: 10px;
+    font-size: 13px;
   }
 
   .br-question-content > p {
-    font-size: 9px;
+    font-size: 12px;
+  }
+
+  .br-question-actions {
+    flex-wrap: wrap;
+  }
+
+  .button.br-resolve-button {
+    min-height: 36px;
+    font-size: 11px;
+  }
+
+  .br-client-note p {
+    font-size: 12px;
+  }
+
+  .br-next-step strong {
+    font-size: 12px;
+  }
+
+  .br-next-step-copy > span {
+    font-size: 11px;
   }
 
   .br-live-notice {
