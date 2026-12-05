@@ -1,0 +1,134 @@
+import unittest
+from unittest.mock import patch
+
+from fastapi import HTTPException
+from pydantic import ValidationError
+from starlette.requests import Request
+
+from app.api.analysis import analyze
+from app.api.rate_limit import InMemoryRateLimiter
+from app.main import app
+from app.schemas import AnalysisRequest, AnalysisResponse
+from app.services.analysis_service import AnalysisServiceError
+
+
+def create_request(client_host="198.51.100.11"):
+    return Request(
+        {
+            "type": "http",
+            "asgi": {"version": "3.0", "spec_version": "2.3"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/api/analyze",
+            "raw_path": b"/api/analyze",
+            "query_string": b"",
+            "root_path": "",
+            "headers": [],
+            "client": (client_host, 12345),
+            "server": ("testserver", 80),
+        }
+    )
+
+
+def valid_analysis():
+    return AnalysisResponse(
+        stated=["The client needs a public website."],
+        unclear=[],
+        to_be_confirmed=["Target launch date"],
+        project_brief={
+            "project_name": "Studio website",
+            "client_name": None,
+            "objective": "Create a public website.",
+            "target_audience": None,
+            "scope": ["Public website"],
+            "experience": None,
+            "timeline": None,
+            "open_items": ["Target launch date"],
+        },
+        deliverables=["Public website"],
+        clarification_questions=[
+            {
+                "question": "When should the website launch?",
+                "reason": "The request does not provide a target date.",
+            }
+        ],
+    )
+
+
+class AnalysisApiTests(unittest.TestCase):
+    def setUp(self):
+        self.rate_limiter_patcher = patch(
+            "app.api.analysis.analysis_rate_limiter",
+            InMemoryRateLimiter(requests_per_window=10, window_seconds=60),
+        )
+        self.rate_limiter_patcher.start()
+        self.addCleanup(self.rate_limiter_patcher.stop)
+
+    def test_analysis_route_is_registered_with_request_and_response_models(self):
+        operation = app.openapi()["paths"]["/api/analyze"]["post"]
+
+        self.assertIn("requestBody", operation)
+        self.assertIn("200", operation["responses"])
+        self.assertIn("AnalysisResponse", str(operation["responses"]["200"]))
+
+    def test_analysis_returns_the_validated_structured_result(self):
+        expected = valid_analysis()
+        with patch(
+            "app.api.analysis.analyze_project_request",
+            return_value=expected,
+        ) as analyze_request:
+            response = analyze(
+                AnalysisRequest(request_text="  Build a public website.  "),
+                create_request(),
+            )
+
+        self.assertEqual(response, expected)
+        analyze_request.assert_called_once_with("Build a public website.")
+
+    def test_analysis_rejects_empty_or_oversized_request_text(self):
+        for request_text in ("", "   ", "a" * 4001):
+            with self.subTest(request_text_length=len(request_text)):
+                with self.assertRaises(ValidationError):
+                    AnalysisRequest(request_text=request_text)
+
+    def test_analysis_returns_a_safe_provider_failure(self):
+        with patch(
+            "app.api.analysis.analyze_project_request",
+            side_effect=AnalysisServiceError(
+                503, "Gemini is not configured on the backend."
+            ),
+        ):
+            with self.assertRaises(HTTPException) as raised:
+                analyze(
+                    AnalysisRequest(request_text="Build a public website."),
+                    create_request(),
+                )
+
+        self.assertEqual(raised.exception.status_code, 503)
+        self.assertEqual(
+            raised.exception.detail,
+            "Gemini is not configured on the backend.",
+        )
+
+    def test_analysis_rate_limits_requests_per_client(self):
+        with (
+            patch(
+                "app.api.analysis.analysis_rate_limiter",
+                InMemoryRateLimiter(requests_per_window=1, window_seconds=60),
+            ),
+            patch(
+                "app.api.analysis.analyze_project_request",
+                return_value=valid_analysis(),
+            ) as analyze_request,
+        ):
+            analyze(AnalysisRequest(request_text="First request."), create_request())
+            with self.assertRaises(HTTPException) as raised:
+                analyze(
+                    AnalysisRequest(request_text="Second request."),
+                    create_request(),
+                )
+
+        self.assertEqual(raised.exception.status_code, 429)
+        self.assertEqual(raised.exception.headers["Retry-After"], "60")
+        self.assertEqual(analyze_request.call_count, 1)
