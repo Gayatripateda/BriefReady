@@ -18,6 +18,68 @@ and empty arrays when no supported items exist. Deliverables must be grounded in
 request. Ask clarification questions only about unclear or missing information.
 Return one JSON object matching the supplied schema, with no markdown or extra fields."""
 
+_TEXT_SCHEMA = {
+    "type": "STRING",
+    "minLength": 1,
+    "maxLength": 500,
+}
+_TEXT_LIST_SCHEMA = {
+    "type": "ARRAY",
+    "items": _TEXT_SCHEMA,
+}
+ANALYSIS_RESPONSE_SCHEMA: dict[str, object] = {
+    "type": "OBJECT",
+    "properties": {
+        "stated": {**_TEXT_LIST_SCHEMA, "maxItems": 30},
+        "unclear": {**_TEXT_LIST_SCHEMA, "maxItems": 30},
+        "to_be_confirmed": {**_TEXT_LIST_SCHEMA, "maxItems": 30},
+        "project_brief": {
+            "type": "OBJECT",
+            "properties": {
+                "project_name": {**_TEXT_SCHEMA, "nullable": True},
+                "client_name": {**_TEXT_SCHEMA, "nullable": True},
+                "objective": {**_TEXT_SCHEMA, "nullable": True},
+                "target_audience": {**_TEXT_SCHEMA, "nullable": True},
+                "scope": {**_TEXT_LIST_SCHEMA, "maxItems": 20},
+                "experience": {**_TEXT_SCHEMA, "nullable": True},
+                "timeline": {**_TEXT_SCHEMA, "nullable": True},
+                "open_items": {**_TEXT_LIST_SCHEMA, "maxItems": 20},
+            },
+            "required": [
+                "project_name",
+                "client_name",
+                "objective",
+                "target_audience",
+                "scope",
+                "experience",
+                "timeline",
+                "open_items",
+            ],
+        },
+        "deliverables": {**_TEXT_LIST_SCHEMA, "maxItems": 30},
+        "clarification_questions": {
+            "type": "ARRAY",
+            "maxItems": 20,
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "question": _TEXT_SCHEMA,
+                    "reason": _TEXT_SCHEMA,
+                },
+                "required": ["question", "reason"],
+            },
+        },
+    },
+    "required": [
+        "stated",
+        "unclear",
+        "to_be_confirmed",
+        "project_brief",
+        "deliverables",
+        "clarification_questions",
+    ],
+}
+
 
 class AnalysisServiceError(Exception):
     def __init__(self, status_code: int, detail: str):
@@ -40,6 +102,7 @@ def analyze_project_request(request_text: str) -> AnalysisResponse:
         response_text = generate_structured_reply(
             prompt,
             system_instruction=ANALYSIS_SYSTEM_INSTRUCTION,
+            response_schema=ANALYSIS_RESPONSE_SCHEMA,
         )
     except AIServiceError as exc:
         raise AnalysisServiceError(exc.status_code, exc.detail) from None

@@ -60,6 +60,12 @@ function AppShell({
   }, [isCompactNav, isDrawerOpen]);
 
   useEffect(() => {
+    if (window.scrollY > 0) {
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
+  }, [activeView]);
+
+  useEffect(() => {
     if (!isCompactNav || !isDrawerOpen) {
       return undefined;
     }

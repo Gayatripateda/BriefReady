@@ -33,6 +33,7 @@ export function mapAnalysisToWorkspace(analysis, workspace) {
       id: previous?.id || createItemId("question", index, item.question),
       question: item.question,
       context: item.reason,
+      answer: previous?.answer || "",
       priority: null,
       resolved: previous?.resolved || false,
     };
@@ -41,6 +42,14 @@ export function mapAnalysisToWorkspace(analysis, workspace) {
   return {
     ...workspace,
     analysis,
+    reviewStatus: "draft",
+    reviewChecklist: {
+      requirements: false,
+      brief: false,
+      deliverables: false,
+      questions: false,
+    },
+    confirmedAt: null,
     brief: {
       projectName: brief.project_name || "",
       client: brief.client_name || "",

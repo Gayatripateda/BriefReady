@@ -1,7 +1,3 @@
-const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
-).replace(/\/+$/, "");
-
 const briefTextFields = [
   "project_name",
   "client_name",
@@ -58,6 +54,56 @@ export function isAnalysisResponse(value) {
   );
 }
 
+function getApiBaseUrl() {
+  const configuredUrl = import.meta.env.VITE_API_BASE_URL?.trim();
+  if (configuredUrl) {
+    let apiUrl;
+    try {
+      apiUrl = new URL(configuredUrl);
+    } catch {
+      throw new Error(
+        "VITE_API_BASE_URL must be an absolute backend origin, such as https://briefready-api.example.com.",
+      );
+    }
+
+    const isLoopbackHost = ["localhost", "127.0.0.1", "[::1]"].includes(
+      apiUrl.hostname,
+    );
+    if (
+      !["http:", "https:"].includes(apiUrl.protocol) ||
+      apiUrl.username ||
+      apiUrl.password ||
+      apiUrl.pathname !== "/" ||
+      apiUrl.search ||
+      apiUrl.hash
+    ) {
+      throw new Error(
+        "VITE_API_BASE_URL must be an origin without credentials, paths, queries, or fragments.",
+      );
+    }
+
+    if (
+      import.meta.env.PROD &&
+      apiUrl.protocol !== "https:" &&
+      !isLoopbackHost
+    ) {
+      throw new Error(
+        "Production VITE_API_BASE_URL must use HTTPS. HTTP is allowed only for a local loopback API.",
+      );
+    }
+
+    return apiUrl.origin;
+  }
+
+  if (import.meta.env.DEV) {
+    return "http://127.0.0.1:8000";
+  }
+
+  throw new Error(
+    "BriefReady API is not configured. Set VITE_API_BASE_URL to the backend URL and rebuild the frontend.",
+  );
+}
+
 async function readJsonResponse(response) {
   try {
     return await response.json();
@@ -72,7 +118,7 @@ async function readJsonResponse(response) {
 }
 
 export async function sendPrompt(prompt) {
-  const response = await fetch(`${API_BASE_URL}/api/ai/chat`, {
+  const response = await fetch(`${getApiBaseUrl()}/api/ai/chat`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -93,9 +139,10 @@ export async function sendPrompt(prompt) {
 }
 
 export async function analyzeProjectRequest(requestText) {
+  const apiBaseUrl = getApiBaseUrl();
   let response;
   try {
-    response = await fetch(`${API_BASE_URL}/api/analyze`, {
+    response = await fetch(`${apiBaseUrl}/api/analyze`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

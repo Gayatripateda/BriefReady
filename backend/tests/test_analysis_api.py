@@ -8,7 +8,8 @@ from starlette.requests import Request
 
 from app.api.analysis import analyze
 from app.api.rate_limit import InMemoryRateLimiter
-from app.main import app
+from app.config import get_cors_settings
+from app.main import app, health
 from app.schemas import AnalysisRequest, AnalysisResponse
 from app.services.analysis_service import AnalysisServiceError
 
@@ -73,6 +74,10 @@ class AnalysisApiTests(unittest.TestCase):
         self.assertIn("200", operation["responses"])
         self.assertIn("AnalysisResponse", str(operation["responses"]["200"]))
 
+    def test_health_route_returns_healthy_status(self):
+        self.assertIn("/health", app.openapi()["paths"])
+        self.assertEqual(health(), {"status": "healthy"})
+
     def test_analysis_returns_the_validated_structured_result(self):
         expected = valid_analysis()
         with patch(
@@ -136,6 +141,58 @@ class AnalysisApiTests(unittest.TestCase):
 
 
 class CorsTests(unittest.TestCase):
+    def test_unconfigured_origins_use_local_vite_defaults(self):
+        with patch.dict(
+            "os.environ",
+            {"APP_ENV": "development", "CORS_ORIGINS": ""},
+        ):
+            origins, origin_regex = get_cors_settings()
+
+        self.assertEqual(
+            origins,
+            ["http://localhost:5173", "http://127.0.0.1:5173"],
+        )
+        self.assertEqual(
+            origin_regex,
+            r"^https?://(localhost|127\.0\.0\.1):517[0-9]$",
+        )
+
+    def test_configured_origins_are_normalized_and_disable_development_regex(self):
+        with patch.dict(
+            "os.environ",
+            {
+                "CORS_ORIGINS": (
+                    " https://briefready.example/ , https://api-client.example "
+                )
+            },
+        ):
+            origins, origin_regex = get_cors_settings()
+
+        self.assertEqual(
+            origins,
+            ["https://briefready.example", "https://api-client.example"],
+        )
+        self.assertIsNone(origin_regex)
+
+    def test_production_requires_configured_origins(self):
+        with patch.dict(
+            "os.environ",
+            {"APP_ENV": "production", "CORS_ORIGINS": ""},
+        ):
+            with self.assertRaisesRegex(ValueError, "must be configured"):
+                get_cors_settings()
+
+    def test_invalid_configured_origin_fails_clearly(self):
+        with patch.dict(
+            "os.environ",
+            {
+                "APP_ENV": "development",
+                "CORS_ORIGINS": "https://briefready.example/path",
+            },
+        ):
+            with self.assertRaisesRegex(ValueError, "without paths"):
+                get_cors_settings()
+
     def test_vite_fallback_port_passes_cors_preflight(self):
         origin = b"http://127.0.0.1:5174"
         scope = {

@@ -126,7 +126,11 @@ function AnalysisStatus({ analysisState, hasRequest, onReset }) {
 
   if (analysisState.status === "success") {
     return (
-      <div aria-live="polite" className="br-analysis-state" role="status">
+      <div
+        aria-live="polite"
+        className="br-analysis-state br-state-success"
+        role="status"
+      >
         <Icon name="check" size={17} />
         <span>
           <strong>Analysis complete</strong>
@@ -273,7 +277,7 @@ function AnalysisPage({
               category={category}
               hasRequest={hasRequest}
               hasResult={Boolean(analysisResult)}
-              items={analysisResult?.[category.id] || []}
+              items={analysisResult ? analysisResult[category.id] : []}
               key={category.id}
             />
           ))}

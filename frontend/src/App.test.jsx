@@ -41,6 +41,7 @@ describe("BriefReady analysis workflow", () => {
     analyzeProjectRequest.mockReturnValue(deferred.promise);
 
     render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Start an analysis" }));
     fireEvent.change(requestInput(), {
       target: { value: "  Fixture: create a bookstore website.  " },
     });
@@ -70,7 +71,7 @@ describe("BriefReady analysis workflow", () => {
       ),
     ).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Questions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clarifications" }));
     expect(
       screen.getByText(
         analysisFixture.clarification_questions[0].question,
@@ -81,12 +82,27 @@ describe("BriefReady analysis workflow", () => {
     ).toBeTruthy();
   });
 
+  it("saves a draft locally and exposes edit and copy controls", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Project brief" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to saved briefs" }));
+    fireEvent.click(screen.getByRole("button", { name: "Saved briefs" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Lumen Yoga Studio website" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy brief" })).toBeTruthy();
+    expect(screen.getByText("Draft")).toBeTruthy();
+  });
+
   it("shows an API error without displaying analysis results", async () => {
     analyzeProjectRequest.mockRejectedValue(
       new Error("Fixture: backend unavailable."),
     );
 
     render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Start an analysis" }));
     fireEvent.change(requestInput(), {
       target: { value: "Fixture: request with a backend error." },
     });
@@ -97,5 +113,421 @@ describe("BriefReady analysis workflow", () => {
     expect(error.textContent).toContain("Fixture: backend unavailable.");
     expect(screen.queryByText("Analysis complete")).toBeNull();
     expect(screen.queryByText(analysisFixture.stated[0])).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText("Analysis could not be completed")).toBeNull();
+  });
+
+  it("supports request controls, theme/sidebar controls, and every navigation route", () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Start an analysis" }));
+    expect(
+      screen.getByRole("heading", { name: "Make the brief clear." }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(requestInput().value).toBe("");
+    fireEvent.click(analyzeButton());
+    expect(screen.getByText("Request needed")).toBeTruthy();
+    expect(analyzeProjectRequest).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Load sample request" }));
+    expect(requestInput().value.length).toBeGreaterThan(0);
+    expect(screen.getByText("No analysis yet")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    expect(
+      screen.getByRole("button", { name: "Expand sidebar" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Switch to light theme" }));
+    fireEvent.click(screen.getByRole("button", { name: "Switch to dark theme" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Clarifications" }));
+    expect(screen.getByRole("heading", { name: "Ask the right questions." })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Project brief" }));
+    expect(screen.getByRole("heading", { name: "A plan everyone can follow." })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Human review" }));
+    expect(screen.getByText("Analysis required")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmed brief" }));
+    expect(screen.getByText("No confirmed brief yet")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Saved briefs" }));
+    expect(screen.getByText("No saved briefs yet")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("link", { name: "BriefReady home" }));
+    expect(
+      screen.getByRole("heading", {
+        name: "Turn a client idea into a brief everyone can trust.",
+      }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Saved briefs (0)" }));
+    expect(screen.getByText("No saved briefs yet")).toBeTruthy();
+  });
+
+  it("opens and dismisses shared notification and profile panels", () => {
+    render(<App />);
+
+    expect(
+      screen.getByRole("heading", { name: "Overview", level: 1 }),
+    ).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    expect(
+      screen.getByRole("dialog", { name: "Notifications" }),
+    ).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Notifications" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open profile menu" }));
+    expect(screen.getByRole("dialog", { name: "Profile" })).toBeTruthy();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("dialog", { name: "Profile" })).toBeNull();
+  });
+
+  it("preserves answers through reanalysis, review, confirmation, and refresh", async () => {
+    const firstAnswer = "Fixture: launch in September.";
+    const secondQuestion = {
+      question: "Fixture: which payment provider should class packs use?",
+      reason: "Fixture: a payment provider was not selected.",
+    };
+    const secondAnswer = "Fixture: use Stripe.";
+    const updatedAnalysis = {
+      ...analysisFixture,
+      stated: [
+        ...analysisFixture.stated,
+        "Fixture: the client confirmed a September launch.",
+      ],
+      to_be_confirmed: ["Fixture: payment provider selection."],
+      project_brief: {
+        ...analysisFixture.project_brief,
+        timeline: "Fixture: September.",
+        open_items: ["Fixture: payment provider selection."],
+      },
+      clarification_questions: [secondQuestion],
+    };
+    const finalAnalysis = {
+      ...updatedAnalysis,
+      stated: [...updatedAnalysis.stated, "Fixture: the client selected Stripe."],
+      to_be_confirmed: [],
+      project_brief: {
+        ...updatedAnalysis.project_brief,
+        open_items: [],
+      },
+      clarification_questions: [],
+    };
+    analyzeProjectRequest
+      .mockResolvedValueOnce(analysisFixture)
+      .mockResolvedValueOnce(updatedAnalysis)
+      .mockResolvedValueOnce(finalAnalysis);
+
+    let app = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Start an analysis" }));
+    fireEvent.change(requestInput(), {
+      target: { value: "Fixture: create a bookstore website." },
+    });
+    fireEvent.click(analyzeButton());
+    expect(await screen.findByText("Analysis complete")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Project brief" }));
+    fireEvent.change(screen.getByLabelText(/Project objective/), {
+      target: { value: "Fixture: a bookstore for local readers." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to saved briefs" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Clarifications" }));
+    fireEvent.change(
+      screen.getByLabelText("Your answer or confirmed detail"),
+      { target: { value: firstAnswer } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Mark resolved" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue workflow" }));
+    expect(
+      screen.getByLabelText("Your answer or confirmed detail").value,
+    ).toBe(firstAnswer);
+
+    app.unmount();
+    const restoredApp = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Continue workflow" }));
+    expect(
+      screen.getByLabelText("Your answer or confirmed detail").value,
+    ).toBe(firstAnswer);
+    expect(screen.getByRole("button", { name: "Resolved" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Analyze request" }));
+    expect(requestInput().value).toBe("Fixture: create a bookstore website.");
+    fireEvent.click(screen.getByRole("button", { name: "Project brief" }));
+    expect(screen.getByLabelText(/Project objective/).value).toBe(
+      "Fixture: a bookstore for local readers.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Clarifications" }));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reanalyze with answers" }),
+    );
+    expect(
+      await screen.findByText("Updated results are available in Analyze request."),
+    ).toBeTruthy();
+    expect(analyzeProjectRequest).toHaveBeenLastCalledWith(
+      "Fixture: create a bookstore website.\n\nClient-provided clarification answers:\n\nQuestion: Fixture: when should the bookstore website launch?\nClient answer: Fixture: launch in September.",
+    );
+
+    fireEvent.change(
+      screen.getByLabelText("Your answer or confirmed detail"),
+      { target: { value: secondAnswer } },
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reanalyze with answers" }),
+    );
+    expect(
+      await screen.findByText("Updated results are available in Analyze request."),
+    ).toBeTruthy();
+    expect(analyzeProjectRequest).toHaveBeenLastCalledWith(
+      [
+        "Fixture: create a bookstore website.",
+        "Client-provided clarification answers:",
+        `Question: ${analysisFixture.clarification_questions[0].question}\nClient answer: ${firstAnswer}`,
+        `Question: ${secondQuestion.question}\nClient answer: ${secondAnswer}`,
+      ].join("\n\n"),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue workflow" }));
+    expect(
+      screen.getByRole("heading", { name: "Review before you confirm." }),
+    ).toBeTruthy();
+    expect(screen.getByText("Fixture: the client selected Stripe.")).toBeTruthy();
+    expect(screen.getByText(firstAnswer)).toBeTruthy();
+    expect(screen.getByText(secondAnswer)).toBeTruthy();
+    expect(screen.getByText("Fixture: September.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit project brief" }));
+    fireEvent.change(screen.getByLabelText(/Project objective/), {
+      target: { value: "Fixture: human-approved objective." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Human review" }));
+    expect(screen.getByText("Fixture: human-approved objective.")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Confirm brief" }).disabled,
+    ).toBe(true);
+
+    for (const section of [
+      "Requirements",
+      "Project brief",
+      "Deliverables",
+      "Clarifications",
+    ]) {
+      fireEvent.click(
+        screen.getByRole("checkbox", { name: new RegExp(section) }),
+      );
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Confirm brief" }));
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Fixture bookstore website",
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText("Confirmed")).toBeTruthy();
+    expect(screen.getByText("Fixture: the client selected Stripe.")).toBeTruthy();
+    expect(screen.getByText(firstAnswer)).toBeTruthy();
+    expect(screen.getByText(secondAnswer)).toBeTruthy();
+    expect(screen.getByText("Fixture: human-approved objective.")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+    fireEvent.click(screen.getByRole("button", { name: "View confirmed brief" }));
+    expect(screen.getByText("Confirmed")).toBeTruthy();
+
+    restoredApp.unmount();
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Confirmed brief" }));
+    expect(screen.getByText("Fixture: the client selected Stripe.")).toBeTruthy();
+    expect(screen.getByText(firstAnswer)).toBeTruthy();
+    expect(screen.getByText(secondAnswer)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Saved briefs" }));
+    expect(screen.getByText("Confirmed")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Fixture bookstore website" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByLabelText(/Project objective/).value).toBe(
+      "Fixture: human-approved objective.",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmed brief" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit and review again" }),
+    );
+    expect(screen.getByLabelText(/Project objective/).value).toBe(
+      "Fixture: human-approved objective.",
+    );
+    expect(
+      window.localStorage.getItem("briefready-workspace-v1"),
+    ).toContain("Fixture: use Stripe.");
+  });
+
+  it("clears a deleted saved-brief link before creating another snapshot", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Project brief" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to saved briefs" }));
+    const firstId = JSON.parse(
+      window.localStorage.getItem("briefready-saved-briefs-v1"),
+    ).briefs[0].id;
+
+    fireEvent.click(screen.getByRole("button", { name: "Saved briefs" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove Lumen Yoga Studio website" }),
+    );
+    expect(screen.getByText("No saved briefs yet")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Project brief" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to saved briefs" }));
+    const newId = JSON.parse(
+      window.localStorage.getItem("briefready-saved-briefs-v1"),
+    ).briefs[0].id;
+    expect(newId).not.toBe(firstId);
+  });
+
+  it("does not confirm or show success when saving the confirmed brief fails", async () => {
+    analyzeProjectRequest.mockResolvedValue(analysisFixture);
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Start an analysis" }));
+    fireEvent.change(requestInput(), {
+      target: { value: "Fixture: a request that can be reviewed." },
+    });
+    fireEvent.click(analyzeButton());
+    expect(await screen.findByText("Analysis complete")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Human review" }));
+    for (const section of [
+      "Requirements",
+      "Project brief",
+      "Deliverables",
+      "Clarifications",
+    ]) {
+      fireEvent.click(
+        screen.getByRole("checkbox", { name: new RegExp(section) }),
+      );
+    }
+    expect(
+      JSON.parse(window.localStorage.getItem("briefready-workspace-v1"))
+        .reviewChecklist,
+    ).toEqual({
+      requirements: true,
+      brief: true,
+      deliverables: true,
+      questions: true,
+    });
+
+    const originalSetItem = Storage.prototype.setItem;
+    const setItemSpy = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function (key, value) {
+        if (key === "briefready-saved-briefs-v1") {
+          throw new DOMException("Storage is full.", "QuotaExceededError");
+        }
+        return originalSetItem.call(this, key, value);
+      });
+
+    expect(
+      screen.getByRole("button", { name: "Confirm brief" }).disabled,
+    ).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Confirm brief" }));
+
+    expect(setItemSpy).toHaveBeenCalledWith(
+      "briefready-saved-briefs-v1",
+      expect.any(String),
+    );
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Review before you confirm." }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("Brief confirmed and saved in this browser."),
+    ).toBeNull();
+    setItemSpy.mockRestore();
+  });
+
+  it("shows a save error without success when saving a draft brief fails", () => {
+    const originalSetItem = Storage.prototype.setItem;
+    const setItemSpy = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function (key, value) {
+        if (key === "briefready-saved-briefs-v1") {
+          throw new DOMException("Storage is full.", "QuotaExceededError");
+        }
+        return originalSetItem.call(this, key, value);
+      });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Project brief" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to saved briefs" }));
+
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(
+      screen.queryByText("Brief saved in this browser."),
+    ).toBeNull();
+    expect(setItemSpy).toHaveBeenCalledWith(
+      "briefready-saved-briefs-v1",
+      expect.any(String),
+    );
+    setItemSpy.mockRestore();
+  });
+
+  it("keeps an existing saved brief when the request changes", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Project brief" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to saved briefs" }));
+    const firstId = JSON.parse(
+      window.localStorage.getItem("briefready-saved-briefs-v1"),
+    ).briefs[0].id;
+
+    fireEvent.click(screen.getByRole("button", { name: "Analyze request" }));
+    fireEvent.change(requestInput(), {
+      target: { value: "Fixture: start an unrelated design project." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Project brief" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to saved briefs" }));
+
+    const saved = JSON.parse(
+      window.localStorage.getItem("briefready-saved-briefs-v1"),
+    ).briefs;
+    expect(saved).toHaveLength(2);
+    expect(saved.map((brief) => brief.id)).toContain(firstId);
+  });
+
+  it("clears answers from the prior analysis when the original request changes", async () => {
+    analyzeProjectRequest.mockResolvedValue(analysisFixture);
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Start an analysis" }));
+    fireEvent.change(requestInput(), {
+      target: { value: "Fixture: a request that will be replaced." },
+    });
+    fireEvent.click(analyzeButton());
+    expect(await screen.findByText("Analysis complete")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clarifications" }));
+    fireEvent.change(
+      screen.getByLabelText("Your answer or confirmed detail"),
+      { target: { value: "Fixture: answer for the first request." } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Analyze request" }));
+    fireEvent.change(requestInput(), {
+      target: { value: "Fixture: a different client request." },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Clarifications" }));
+    expect(
+      screen.queryByText("Fixture: answer for the first request."),
+    ).toBeNull();
+    expect(
+      JSON.parse(window.localStorage.getItem("briefready-workspace-v1"))
+        .clarificationAnswers,
+    ).toEqual([]);
   });
 });

@@ -4,6 +4,7 @@ import {
   initialQuestions,
   sampleRequest,
 } from "../features/analysis/sampleData.js";
+import { normalizeClarificationAnswers } from "./clarificationAnswers.js";
 import { isAnalysisResponse } from "./aiApi.js";
 
 const STORAGE_KEY = "briefready-workspace-v1";
@@ -16,7 +17,17 @@ function createDefaultWorkspace() {
     brief: { ...initialBrief },
     deliverables: initialDeliverables.map((item) => ({ ...item })),
     questions: initialQuestions.map((question) => ({ ...question })),
+    clarificationAnswers: [],
     analysis: null,
+    savedBriefId: "",
+    reviewStatus: "draft",
+    reviewChecklist: {
+      requirements: false,
+      brief: false,
+      deliverables: false,
+      questions: false,
+    },
+    confirmedAt: null,
   };
 }
 
@@ -44,6 +55,25 @@ function normalizeWorkspace(savedWorkspace) {
   const savedQuestions = Array.isArray(savedWorkspace.questions)
     ? savedWorkspace.questions
     : initialQuestions;
+  const questions = savedQuestions
+    .filter(
+      (question) =>
+        isRecord(question) &&
+        typeof question.id === "string" &&
+        typeof question.question === "string" &&
+        typeof question.context === "string" &&
+        (question.priority === null ||
+          typeof question.priority === "string") &&
+        typeof question.resolved === "boolean",
+    )
+    .map((question) => ({
+      id: question.id,
+      question: question.question,
+      context: question.context,
+      answer: typeof question.answer === "string" ? question.answer : "",
+      priority: question.priority,
+      resolved: question.resolved,
+    }));
 
   return {
     requestText:
@@ -71,27 +101,31 @@ function normalizeWorkspace(savedWorkspace) {
         text: item.text,
         checked: item.checked,
       })),
-    questions: savedQuestions
-      .filter(
-        (question) =>
-          isRecord(question) &&
-          typeof question.id === "string" &&
-          typeof question.question === "string" &&
-          typeof question.context === "string" &&
-          (question.priority === null ||
-            typeof question.priority === "string") &&
-          typeof question.resolved === "boolean",
-      )
-      .map((question) => ({
-        id: question.id,
-        question: question.question,
-        context: question.context,
-        priority: question.priority,
-        resolved: question.resolved,
-      })),
+    questions,
+    clarificationAnswers: normalizeClarificationAnswers(
+      savedWorkspace.clarificationAnswers,
+      questions,
+    ),
     analysis: isAnalysisResponse(savedWorkspace.analysis)
       ? savedWorkspace.analysis
       : null,
+    savedBriefId:
+      typeof savedWorkspace.savedBriefId === "string"
+        ? savedWorkspace.savedBriefId
+        : "",
+    reviewStatus:
+      savedWorkspace.reviewStatus === "confirmed" ? "confirmed" : "draft",
+    reviewChecklist: Object.fromEntries(
+      ["requirements", "brief", "deliverables", "questions"].map((section) => [
+        section,
+        isRecord(savedWorkspace.reviewChecklist) &&
+          savedWorkspace.reviewChecklist[section] === true,
+      ]),
+    ),
+    confirmedAt:
+      typeof savedWorkspace.confirmedAt === "string"
+        ? savedWorkspace.confirmedAt
+        : null,
   };
 }
 

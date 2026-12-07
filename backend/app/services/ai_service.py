@@ -19,6 +19,7 @@ def _generate_reply(
     *,
     max_output_tokens: int = MAX_OUTPUT_TOKENS,
     response_mime_type: str | None = None,
+    response_schema: dict[str, object] | None = None,
     system_instruction: str | None = None,
 ) -> str:
     provider = get_ai_provider()
@@ -30,6 +31,7 @@ def _generate_reply(
             prompt,
             max_output_tokens=max_output_tokens,
             response_mime_type=response_mime_type,
+            response_schema=response_schema,
             system_instruction=system_instruction,
         )
     except GeminiProviderError as exc:
@@ -44,10 +46,12 @@ def generate_structured_reply(
     prompt: str,
     *,
     system_instruction: str,
+    response_schema: dict[str, object] | None = None,
 ) -> str:
     return _generate_reply(
         prompt,
         max_output_tokens=MAX_STRUCTURED_OUTPUT_TOKENS,
         response_mime_type="application/json",
+        response_schema=response_schema,
         system_instruction=system_instruction,
     )

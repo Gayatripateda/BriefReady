@@ -2,12 +2,20 @@ import { Button } from "../../components/ui/Button.jsx";
 import { CopyButton } from "../../components/ui/CopyButton.jsx";
 import { Icon } from "../../components/ui/Icon.jsx";
 
-function ClarificationQuestions({ questions, onToggle }) {
+function ClarificationQuestions({
+  hasAnalysis,
+  isLoading,
+  onAnswerChange,
+  questions,
+  onToggle,
+}) {
   const unresolved = questions.filter((question) => !question.resolved).length;
   const questionText = questions
     .map(
       (question, index) =>
-        `${index + 1}. ${question.question}\n${question.context}`,
+        `${index + 1}. ${question.question}\n${question.context}${
+          question.answer ? `\nClient answer: ${question.answer}` : ""
+        }`,
     )
     .join("\n\n");
 
@@ -58,6 +66,20 @@ function ClarificationQuestions({ questions, onToggle }) {
                 )}
                 <h3>{question.question}</h3>
                 <p>{question.context}</p>
+                {hasAnalysis && (
+                  <label className="br-answer-field">
+                    <span>Your answer or confirmed detail</span>
+                    <textarea
+                      disabled={isLoading}
+                      onChange={(event) =>
+                        onAnswerChange(question.id, event.target.value)
+                      }
+                      placeholder="Record the client's answer here..."
+                      rows={2}
+                      value={question.answer || ""}
+                    />
+                  </label>
+                )}
                 <div className="br-question-actions">
                   <Button
                     aria-pressed={question.resolved}
@@ -68,6 +90,7 @@ function ClarificationQuestions({ questions, onToggle }) {
                     }
                     onClick={() => onToggle(question.id)}
                     size="small"
+                    disabled={isLoading}
                     variant="secondary"
                   >
                     <Icon
@@ -94,7 +117,16 @@ function ClarificationQuestions({ questions, onToggle }) {
   );
 }
 
-function ClarificationPage({ analysisResult, onToggleQuestion, questions }) {
+function ClarificationPage({
+  analysisResult,
+  analysisState,
+  onAnswerChange,
+  onReanalyze,
+  onToggleQuestion,
+  questions,
+}) {
+  const hasAnswers = questions.some((question) => question.answer?.trim());
+
   return (
     <div className="br-page">
       <header className="br-page-heading">
@@ -121,9 +153,46 @@ function ClarificationPage({ analysisResult, onToggleQuestion, questions }) {
         </section>
       )}
       <ClarificationQuestions
+        hasAnalysis={Boolean(analysisResult)}
+        isLoading={analysisState?.status === "loading"}
+        onAnswerChange={onAnswerChange}
         onToggle={onToggleQuestion}
         questions={questions}
       />
+      {analysisResult && (
+        <section className="br-reanalysis-panel">
+          <div>
+            <h2>Update the analysis</h2>
+            <p>
+              Add client answers above, then send the original request and
+              confirmed details back to the configured analysis API.
+            </p>
+          </div>
+          {analysisState?.status === "loading" && (
+            <p aria-live="polite" className="br-reanalysis-status" role="status">
+              Reanalyzing with the recorded answers…
+            </p>
+          )}
+          {analysisState?.status === "error" && (
+            <p className="br-reanalysis-error" role="alert">
+              Reanalysis failed: {analysisState.message}
+            </p>
+          )}
+          <Button
+            className="br-primary-button"
+            disabled={!hasAnswers || analysisState?.status === "loading"}
+            onClick={onReanalyze}
+          >
+            Reanalyze with answers
+          </Button>
+          {analysisState?.status === "success" &&
+            analysisState.mode === "reanalyze" && (
+              <p aria-live="polite" className="br-reanalysis-status" role="status">
+                Updated results are available in Analyze request.
+              </p>
+            )}
+        </section>
+      )}
       <section className="br-client-note">
         <span className="br-client-note-icon">
           <Icon name="sparkles" size={17} />

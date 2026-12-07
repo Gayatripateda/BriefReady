@@ -19,6 +19,7 @@ describe("analyzeProjectRequest", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   });
 
   it("posts request_text and returns a valid structured response", async () => {
@@ -72,6 +73,42 @@ describe("analyzeProjectRequest", () => {
 
     await expect(analyzeProjectRequest("Fixture request")).rejects.toThrow(
       "Could not reach the BriefReady API.",
+    );
+  });
+
+  it("reports missing production API configuration without making a request", async () => {
+    vi.stubEnv("VITE_API_BASE_URL", "");
+    vi.stubEnv("DEV", false);
+
+    await expect(analyzeProjectRequest("Fixture request")).rejects.toThrow(
+      "BriefReady API is not configured. Set VITE_API_BASE_URL",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects insecure remote API URLs in production without making a request", async () => {
+    vi.stubEnv("VITE_API_BASE_URL", "http://briefready-api.example.com");
+    vi.stubEnv("DEV", false);
+    vi.stubEnv("PROD", true);
+
+    await expect(analyzeProjectRequest("Fixture request")).rejects.toThrow(
+      "Production VITE_API_BASE_URL must use HTTPS.",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("allows an HTTP loopback API for a local production preview", async () => {
+    vi.stubEnv("VITE_API_BASE_URL", "http://127.0.0.1:8000/");
+    vi.stubEnv("DEV", false);
+    vi.stubEnv("PROD", true);
+    fetchMock.mockResolvedValue(jsonResponse(analysisFixture));
+
+    await expect(analyzeProjectRequest("Fixture request")).resolves.toEqual(
+      analysisFixture,
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/api/analyze",
+      expect.any(Object),
     );
   });
 });

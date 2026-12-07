@@ -65,6 +65,7 @@ describe("mapAnalysisToWorkspace", () => {
             id: "saved-question",
             question: previousQuestion.question,
             context: previousQuestion.reason,
+            answer: "Fixture: the client confirmed the launch month.",
             priority: null,
             resolved: true,
           },
@@ -81,6 +82,7 @@ describe("mapAnalysisToWorkspace", () => {
       id: "saved-question",
       question: previousQuestion.question,
       context: previousQuestion.reason,
+      answer: "Fixture: the client confirmed the launch month.",
       priority: null,
       resolved: true,
     });

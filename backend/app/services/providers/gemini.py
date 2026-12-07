@@ -23,6 +23,7 @@ def generate_gemini_reply(
     *,
     max_output_tokens: int = MAX_OUTPUT_TOKENS,
     response_mime_type: str | None = None,
+    response_schema: dict[str, object] | None = None,
     system_instruction: str | None = None,
 ) -> str:
     api_key = get_gemini_api_key()
@@ -30,11 +31,13 @@ def generate_gemini_reply(
         raise GeminiProviderError(503, "Gemini is not configured on the backend.")
 
     model = quote(get_gemini_model(), safe="")
-    generation_config: dict[str, int | str] = {
+    generation_config: dict[str, object] = {
         "maxOutputTokens": max_output_tokens
     }
     if response_mime_type:
         generation_config["responseMimeType"] = response_mime_type
+    if response_schema:
+        generation_config["responseSchema"] = response_schema
 
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],

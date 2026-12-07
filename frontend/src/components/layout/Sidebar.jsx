@@ -1,10 +1,30 @@
 import { Icon } from "../ui/Icon.jsx";
 import { Button } from "../ui/Button.jsx";
 
-const navigationItems = [
-  { id: "analysis", label: "Analyze request", icon: "sparkles" },
-  { id: "brief", label: "Project brief", icon: "fileText" },
-  { id: "questions", label: "Questions", icon: "help" },
+const navigationGroups = [
+  {
+    id: "workspace",
+    label: "Workspace",
+    items: [
+      { id: "home", label: "Overview", icon: "grid" },
+      { id: "analysis", label: "Analyze request", icon: "sparkles" },
+    ],
+  },
+  {
+    id: "project",
+    label: "Project",
+    items: [
+      { id: "questions", label: "Clarifications", icon: "help" },
+      { id: "brief", label: "Project brief", icon: "fileText" },
+      { id: "review", label: "Human review", icon: "check" },
+      { id: "confirmed", label: "Confirmed brief", icon: "check" },
+    ],
+  },
+  {
+    id: "library",
+    label: "Library",
+    items: [{ id: "saved", label: "Saved briefs", icon: "fileText" }],
+  },
 ];
 
 function Sidebar({
@@ -37,21 +57,21 @@ function Sidebar({
         Close
       </Button>
       <a
-        aria-current={activeView === "analysis" ? "page" : undefined}
+        aria-current={activeView === "home" ? "page" : undefined}
         aria-label="BriefReady home"
         className="br-brand"
         href="#analysis"
         onClick={(event) => {
           event.preventDefault();
-          onNavigate("analysis");
+          onNavigate("home");
         }}
       >
-        <span className="br-brand-mark">
-          <Icon name="sparkles" size={19} />
+        <span aria-hidden="true" className="br-brand-mark">
+          <Icon name="sparkles" size={18} />
         </span>
         <span className="br-brand-copy">
           <strong>BriefReady</strong>
-          <span>Project workspace</span>
+          <span>Obsidian Intelligence</span>
         </span>
       </a>
 
@@ -68,20 +88,24 @@ function Sidebar({
         className="br-sidebar-navigation"
         ref={navigationRef}
       >
-        <p className="br-sidebar-label">Workspace</p>
-        {navigationItems.map((item) => (
-          <button
-            aria-label={item.label}
-            aria-current={activeView === item.id ? "page" : undefined}
-            className={`br-nav-item ${activeView === item.id ? "is-active" : ""}`}
-            key={item.id}
-            onClick={() => onNavigate(item.id)}
-            title={isCollapsed ? item.label : undefined}
-            type="button"
-          >
-            <Icon name={item.icon} size={18} />
-            <span className="br-nav-item-label">{item.label}</span>
-          </button>
+        {navigationGroups.map((group) => (
+          <div className="br-nav-group" key={group.id}>
+            <p className="br-sidebar-label">{group.label}</p>
+            {group.items.map((item) => (
+              <button
+                aria-label={item.label}
+                aria-current={activeView === item.id ? "page" : undefined}
+                className={`br-nav-item ${activeView === item.id ? "is-active" : ""}`}
+                key={item.id}
+                onClick={() => onNavigate(item.id)}
+                title={isCollapsed ? item.label : undefined}
+                type="button"
+              >
+                <Icon name={item.icon} size={18} />
+                <span className="br-nav-item-label">{item.label}</span>
+              </button>
+            ))}
+          </div>
         ))}
       </nav>
 
@@ -93,6 +117,20 @@ function Sidebar({
           <span className="br-help-copy">
             <strong>Clear projects start here</strong>
             <span>Turn ideas into action</span>
+          </span>
+        </div>
+        <div
+          aria-label="Profile"
+          className="br-sidebar-profile"
+          role="group"
+          title="Gayatri Pateda"
+        >
+          <span aria-hidden="true" className="br-profile-avatar">
+            GP
+          </span>
+          <span className="br-profile-copy">
+            <strong>Gayatri Pateda</strong>
+            <span>Personal workspace</span>
           </span>
         </div>
       </div>

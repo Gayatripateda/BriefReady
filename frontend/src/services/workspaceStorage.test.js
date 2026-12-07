@@ -28,11 +28,28 @@ describe("workspace localStorage persistence", () => {
           id: "fixture-question",
           question: analysisFixture.clarification_questions[0].question,
           context: analysisFixture.clarification_questions[0].reason,
+          answer: "Fixture: the client confirmed the launch month.",
           priority: null,
           resolved: true,
         },
       ],
+      clarificationAnswers: [
+        {
+          question: analysisFixture.clarification_questions[0].question,
+          context: analysisFixture.clarification_questions[0].reason,
+          answer: "Fixture: the client confirmed the launch month.",
+        },
+      ],
       analysis: analysisFixture,
+      savedBriefId: "fixture-saved-brief",
+      reviewStatus: "confirmed",
+      reviewChecklist: {
+        requirements: true,
+        brief: true,
+        deliverables: true,
+        questions: true,
+      },
+      confirmedAt: "2026-12-07T10:00:00.000Z",
     };
 
     saveWorkspace(workspace);
@@ -52,5 +69,34 @@ describe("workspace localStorage persistence", () => {
     expect(restored.error).toBe("");
     expect(restored.warning).toMatch(/could not be read/i);
     expect(restored.workspace.analysis).toBeNull();
+  });
+
+  it("migrates answered questions from workspaces saved before answer history", () => {
+    const workspace = {
+      requestText: "Fixture: saved bookstore request.",
+      questions: [
+        {
+          id: "fixture-question",
+          question: analysisFixture.clarification_questions[0].question,
+          context: analysisFixture.clarification_questions[0].reason,
+          answer: "Fixture: the client confirmed the launch month.",
+          priority: null,
+          resolved: true,
+        },
+      ],
+      analysis: analysisFixture,
+    };
+    window.localStorage.setItem(
+      "briefready-workspace-v1",
+      JSON.stringify({ ...workspace, version: 1 }),
+    );
+
+    expect(readWorkspace().workspace.clarificationAnswers).toEqual([
+      {
+        question: analysisFixture.clarification_questions[0].question,
+        context: analysisFixture.clarification_questions[0].reason,
+        answer: "Fixture: the client confirmed the launch month.",
+      },
+    ]);
   });
 });

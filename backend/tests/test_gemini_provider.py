@@ -42,6 +42,11 @@ class GeminiProviderTests(unittest.TestCase):
                     "Request payload",
                     max_output_tokens=2048,
                     response_mime_type="application/json",
+                    response_schema={
+                        "type": "OBJECT",
+                        "properties": {"stated": {"type": "ARRAY"}},
+                        "required": ["stated"],
+                    },
                     system_instruction="Analyze only explicit information.",
                 )
 
@@ -53,6 +58,14 @@ class GeminiProviderTests(unittest.TestCase):
         self.assertEqual(
             request_payload["generationConfig"]["responseMimeType"],
             "application/json",
+        )
+        self.assertEqual(
+            request_payload["generationConfig"]["responseSchema"],
+            {
+                "type": "OBJECT",
+                "properties": {"stated": {"type": "ARRAY"}},
+                "required": ["stated"],
+            },
         )
         self.assertEqual(
             request_payload["systemInstruction"]["parts"][0]["text"],

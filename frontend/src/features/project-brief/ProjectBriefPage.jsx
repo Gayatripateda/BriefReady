@@ -38,7 +38,7 @@ const briefFields = [
   },
 ];
 
-function EditableBrief({ brief, onChange, onSave }) {
+function EditableBrief({ brief, onChange, onSave, onSaveBrief }) {
   const briefText = briefFields
     .map((field) => `${field.label}\n${brief[field.id]}`)
     .join("\n\n");
@@ -87,7 +87,10 @@ function EditableBrief({ brief, onChange, onSave }) {
           Edits auto-save in this browser
         </span>
         <Button className="br-primary-button" onClick={onSave}>
-          Save now
+          Save changes
+        </Button>
+        <Button onClick={onSaveBrief} variant="secondary">
+          Save to saved briefs
         </Button>
       </div>
     </section>
@@ -171,6 +174,7 @@ function ProjectBriefPage({
   deliverables,
   onBriefChange,
   onSave,
+  onSaveBrief,
   onToggleDeliverable,
 }) {
   return (
@@ -203,6 +207,7 @@ function ProjectBriefPage({
           brief={brief}
           onChange={onBriefChange}
           onSave={onSave}
+          onSaveBrief={onSaveBrief}
         />
         <DeliverablesChecklist
           deliverables={deliverables}

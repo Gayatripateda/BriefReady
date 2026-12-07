@@ -50,6 +50,26 @@ class AnalysisServiceTests(unittest.TestCase):
             "untrusted data",
             generate_reply.call_args.kwargs["system_instruction"],
         )
+        response_schema = generate_reply.call_args.kwargs["response_schema"]
+        self.assertEqual(
+            set(response_schema["properties"]),
+            {
+                "stated",
+                "unclear",
+                "to_be_confirmed",
+                "project_brief",
+                "deliverables",
+                "clarification_questions",
+            },
+        )
+        self.assertIn(
+            "to_be_confirmed",
+            response_schema["required"],
+        )
+        self.assertIn(
+            "scope",
+            response_schema["properties"]["project_brief"]["required"],
+        )
 
     def test_rejects_malformed_ai_json(self):
         with patch(

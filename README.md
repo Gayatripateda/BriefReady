@@ -96,6 +96,9 @@ VITE_API_BASE_URL=http://127.0.0.1:8000
 ```
 
 `VITE_` variables are included in browser code, so this setting must contain only the API base URL, never credentials.
+In local development, the frontend falls back to `http://127.0.0.1:8000` if this variable is omitted. Production builds do not fall back to localhost; an unset value produces a clear configuration error in the app.
+
+The backend variable `CORS_ORIGINS` is a comma-separated list of exact frontend origins, without paths (for example, `https://briefready.example`). If it is unset or blank in local development, Vite loopback origins are allowed. Set `APP_ENV=production` and configure `CORS_ORIGINS` on a deployed backend; production startup fails clearly if the allowlist is missing. Setting an explicit list replaces the development allowlist, so include every deployed frontend origin that should call the API.
 
 ## Local development
 
@@ -128,6 +131,37 @@ Run backend tests from `backend/` with the Python environment activated:
 ```powershell
 python -m unittest discover -s tests -v
 ```
+
+## Deployment
+
+The frontend is a static Vite build and the backend is a standalone FastAPI service. The frontend API URL is embedded at build time; changing `VITE_API_BASE_URL` requires a new frontend build/deployment. The Gemini key must exist only as a backend environment secret.
+
+### Recommended hackathon setup: Cloudflare Pages + Render
+
+This keeps the frontend static and the API as a normal Python web service:
+
+1. Create a Cloudflare Pages project from the repository. Set the root directory to `frontend`, the build command to `npm run build`, and the build output directory to `dist`. Set `NODE_VERSION` to a supported version (22.12 or later) and set the build-time variable `VITE_API_BASE_URL` to the planned public HTTPS origin of the backend, such as `https://briefready-api.onrender.com` (no trailing slash). Pages can deploy the static frontend while you finish backend configuration.
+2. Create a Render service using the repository's `render.yaml` Blueprint. It configures a free Python web service rooted at `backend`, installs `requirements.txt`, starts Uvicorn on Render's `$PORT`, and uses `/health` as its health check. When prompted, set `GEMINI_API_KEY` as a secret and `CORS_ORIGINS` to the exact Cloudflare Pages origin (for example, `https://briefready.pages.dev`). Include any custom frontend origin too. Do not put the key in repository files or any `VITE_` variable. If you create the service manually instead, use this start command:
+
+   ```sh
+   python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT
+   ```
+
+3. Wait for the backend service to be ready and verify `https://<backend-host>/health` returns `{"status":"healthy"}`. If Render assigned a different backend origin, update the Pages build variable `VITE_API_BASE_URL` and redeploy. Submit a real request from the deployed site to verify Gemini and CORS together.
+
+Cloudflare Pages documents a free plan with up to 500 builds per month and supports Vite's `npm run build` / `dist` configuration ([Pages limits](https://developers.cloudflare.com/pages/platform/limits/), [build configuration](https://developers.cloudflare.com/pages/configuration/build-configuration/)). Render currently offers free web services, but its documentation warns that free instances are not for production: they spin down after 15 minutes without traffic, may take about a minute to wake, have 512 MB RAM, and use a shared 750 free-instance-hour monthly allowance per workspace ([free instance limitations](https://render.com/docs/free), [web services](https://render.com/docs/web-services)). That can be acceptable for a hackathon demo, but not for a reliability-sensitive launch. Render also offers free static sites if you prefer to host both pieces there.
+
+### Production configuration and smoke checks
+
+- `VITE_API_BASE_URL` must be the backend's public HTTPS origin only; it is public browser configuration, not a secret. If it is absent from a production build, BriefReady explains that the API URL must be configured rather than silently requesting localhost.
+- Production frontend code rejects non-HTTPS remote API URLs and API URLs containing paths, credentials, queries, or fragments. HTTP loopback is permitted for a local production-preview test.
+- Configure `CORS_ORIGINS` on the backend with the frontend's exact origin(s), comma-separated and without paths. Malformed origins fail backend startup with a clear configuration error. Changing CORS settings requires restarting/redeploying the backend.
+- `GET /health` checks that the API process is serving requests; it does not check Gemini credentials or provider availability. If the Gemini key is missing, analysis returns HTTP 503 with a clear configuration message and never substitutes sample results.
+- Keep `.env`, `.env.*` (except `.env.example`), and hosting secrets out of Git and deployment artifacts. The checked-in example files contain placeholders only.
+
+For a local test of the production frontend build, configure the API URL before building, and allow the Vite preview origin in the backend's `CORS_ORIGINS` (Vite preview defaults to port `4173`). Start FastAPI, build the frontend, then run `npm run preview`; verify the page can reach `/health` and that an analysis request shows either a real provider result or the expected missing-key/provider error.
+
+Provider pricing and limits above were checked against their official documentation on 2026-12-07 and may change.
 
 ## API
 
@@ -182,7 +216,7 @@ This is an example of the response shape, not output from a live analysis. Proje
 - Analysis is schema-validated and prompted not to invent requirements, but generated content should still be reviewed by a person.
 - Workspace persistence is local to one browser and is not synchronized or backed up on a server.
 - Rate limiting is in-memory and per backend process; it resets on restart and is not shared across multiple workers.
-- CORS allows Vite development origins on loopback ports 5170–5179. Configure an appropriate allowlist before serving the frontend from another origin.
+- CORS allows Vite development origins on loopback ports 5170–5179 by default. Set `CORS_ORIGINS` to an exact allowlist before serving the frontend from another origin.
 - Frontend tests run in jsdom; there is no automated real-browser end-to-end suite.
 - `AiChat.jsx` is retained as a component, but it is not mounted in the current workspace navigation.
 - The starter `OverviewDashboard.jsx` component is also retained but is not part of the active workspace.

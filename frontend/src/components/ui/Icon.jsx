@@ -4,6 +4,12 @@ const iconPaths = {
       <path d="M3 12h4l3-8 4 16 3-8h4" />
     </>
   ),
+  bell: (
+    <>
+      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+      <path d="M10 21h4" />
+    </>
+  ),
   arrowUpRight: (
     <>
       <path d="M7 17 17 7" />
