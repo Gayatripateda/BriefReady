@@ -1,8 +1,37 @@
 # BriefReady
 
-BriefReady helps freelancers and small development teams turn informal client requests into a structured, editable project plan. The backend can use Gemini to classify requirements and draft a brief, deliverables, and clarification questions.
+**Never Guess. Clarify Before You Build.**
 
-## Features
+BriefReady is an AI-powered requirements clarification workspace for freelancers and small development teams. It turns vague client requests into structured, evidence-backed project briefs by distinguishing what the client stated from what is unclear or still needs confirmation.
+
+## Try BriefReady
+
+- **[Live Application](https://briefready-frontend-ryf9.onrender.com/)**
+- **[GitHub Repository](https://github.com/Gayatripateda/BriefReady)**
+- **[Backend API](https://briefready-api-30g6.onrender.com/)**
+- **[Interactive API Documentation](https://briefready-api-30g6.onrender.com/docs)**
+
+## The problem
+
+Client requests often leave important scope, cost, timeline, and implementation decisions unanswered. Treating assumptions as confirmed requirements can lead to rework and mismatched expectations. BriefReady helps teams surface those unknowns and discuss them with the client before committing to a project plan.
+
+It is intended for freelancers and small software or development teams working from informal client briefs. The AI-generated findings are decision support: people should review and confirm the requirements.
+
+## How it works
+
+1. **Analyze** the original client request. BriefReady organizes findings as stated, unclear, or to be confirmed.
+2. **Trace** findings to supporting phrases in the request, and review the generated brief and deliverables.
+3. **Clarify** unanswered decisions with the client. Questions include impact-based priority, an explanation, relevant impact areas, dependencies, and source evidence where available.
+4. **Reanalyze** the original request together with recorded client answers. Answers provide context but are not treated as quotes from the original request.
+5. **Review and confirm** the editable project brief, requirements, deliverables, and remaining questions. Signed-in users can save projects to their account and create a revocable read-only share link for the brief.
+
+## Round 3 commitments
+
+1. **Requirement Traceability & Evidence Mapping** — Requirements receive stable IDs. Supporting phrases are checked against the original request, and clarification questions can link to relevant source evidence. Unsupported statements are not treated as confirmed facts.
+2. **Impact-Based Clarification Prioritization** — Unanswered questions are prioritized High, Medium, or Low with explanations and affected scope, cost, timeline, or implementation areas. Dependencies can raise a prerequisite question's priority; reanalysis uses answers to reassess open decisions and identify relevant follow-ups.
+3. **Secure Persistent Projects and Shareable Briefs** — Authenticated users can create, retrieve, edit, and delete their own server-stored projects. They can share a revocable, read-only view of selected brief fields and deliverables. Hosting storage durability and share-link limitations are described below.
+
+## Product highlights
 
 - Submit a client request for structured analysis: **Stated**, **Unclear**, and **To be confirmed**.
 - Review the returned project brief, deliverables, and clarification questions.
@@ -143,12 +172,12 @@ python -m unittest discover -s tests -v
 
 The frontend is a static Vite build and the backend is a standalone FastAPI service. The frontend API URL is embedded at build time; changing `VITE_API_BASE_URL` requires a new frontend build/deployment. The Gemini key must exist only as a backend environment secret.
 
-### Recommended hackathon setup: Cloudflare Pages + Render
+### Current deployment and alternative setup
 
-This keeps the frontend static and the API as a normal Python web service:
+The live application is served at [briefready-frontend-ryf9.onrender.com](https://briefready-frontend-ryf9.onrender.com/), and its frontend bundle is configured to call [briefready-api-30g6.onrender.com](https://briefready-api-30g6.onrender.com/). The checked-in `render.yaml` describes the backend service only. The Cloudflare Pages + Render steps below are an alternative deployment setup, not the configuration of the verified live frontend:
 
-1. Create a Cloudflare Pages project from the repository. Set the root directory to `frontend`, the build command to `npm run build`, and the build output directory to `dist`. Set `NODE_VERSION` to a supported version (22.12 or later) and set the build-time variable `VITE_API_BASE_URL` to the planned public HTTPS origin of the backend, such as `https://briefready-api.onrender.com` (no trailing slash). Pages can deploy the static frontend while you finish backend configuration.
-2. Create a Render service using the repository's `render.yaml` Blueprint. It configures a free Python web service rooted at `backend`, installs `requirements.txt`, starts Uvicorn on Render's `$PORT`, and uses `/health` as its health check. When prompted, set `GEMINI_API_KEY` as a secret and `CORS_ORIGINS` to the exact Cloudflare Pages origin (for example, `https://briefready.pages.dev`). Include any custom frontend origin too. Do not put the key in repository files or any `VITE_` variable. If you create the service manually instead, use this start command:
+1. Create a Cloudflare Pages project from the repository. Set the root directory to `frontend`, the build command to `npm run build`, and the build output directory to `dist`. Set `NODE_VERSION` to a supported version (22.12 or later) and set the build-time variable `VITE_API_BASE_URL` to the verified backend origin, `https://briefready-api-30g6.onrender.com` (no trailing slash). Pages can deploy the static frontend while you finish backend configuration.
+2. Create a Render service using the repository's `render.yaml` Blueprint. It configures a free Python web service rooted at `backend`, installs `requirements.txt`, starts Uvicorn on Render's `$PORT`, and uses `/health` as its health check. When prompted, set `GEMINI_API_KEY` as a secret and `CORS_ORIGINS` to the exact Cloudflare Pages origin generated for your project (for example, `https://<your-project>.pages.dev`). Include any custom frontend origin too. Do not put the key in repository files or any `VITE_` variable. If you create the service manually instead, use this start command:
 
    ```sh
    python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT
