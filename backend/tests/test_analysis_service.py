@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from app.schemas import AnalysisResponse
-from app.services.ai_service import AIServiceError
+from app.services.ai_service import AIServiceError, generate_structured_reply
 from app.services.analysis_service import (
     AnalysisServiceError,
     analyze_project_request,
@@ -42,6 +42,35 @@ def valid_analysis():
             }
         ],
     )
+
+
+LEARN_SPHERE_REQUEST = """We want to build an online learning platform called LearnSphere for students and independent instructors.
+
+The platform should allow students to discover courses, register, enrol, access lessons, track their progress, and receive completion certificates.
+
+Instructors should be able to create courses, upload learning materials, organise lessons, and monitor student progress.
+
+We want the platform to support video lessons, downloadable resources, quizzes, and assignments. Students should be able to ask questions and interact with instructors.
+
+We initially expect around 2,000 registered students and approximately 100 instructors, but we want the system to support growth.
+
+The platform should work on desktop and mobile devices. We are considering a mobile application in the future, but we are not sure whether it should be included in the first release.
+
+Students may access some courses for free, while others will require payment. We want to support online payments, but we have not finalised the payment provider, pricing model, refund rules, or subscription requirements.
+
+Instructors should have dashboards showing enrolments, course performance, and student progress. Students should have personal dashboards showing enrolled courses, completed lessons, pending assignments, and certificates.
+
+We want administrators to manage users, courses, payments, reported content, and platform activity.
+
+We also need secure login, role-based access, and protection of student information.
+
+We would like email notifications for enrolments, assignments, course updates, and important announcements. We may consider SMS or push notifications later.
+
+The first version should be ready within approximately four months. We have not finalised the budget or exact launch date.
+
+We want a clean, modern, easy-to-use interface. We have not yet prepared detailed designs or branding guidelines.
+
+Please help us turn this idea into a clear, realistic, implementation-ready project brief."""
 
 
 class AnalysisServiceTests(unittest.TestCase):
@@ -113,6 +142,11 @@ class AnalysisServiceTests(unittest.TestCase):
             ]["kind"]["enum"],
             ["stated", "unclear", "to_be_confirmed"],
         )
+        self.assertIn(
+            json.dumps("Build a public website."),
+            generate_reply.call_args.args[0],
+        )
+        self.assertNotIn("$defs", generate_reply.call_args.args[0])
         self.assertIn(
             "evidence",
             response_schema["properties"]["extracted_requirements"]["items"][
@@ -249,6 +283,269 @@ class AnalysisServiceTests(unittest.TestCase):
         self.assertEqual(
             response.clarification_questions[0].evidence[0].phrase,
             "students can watch courses",
+        )
+
+    def test_learnsphere_request_preserves_many_evidenced_requirements(self):
+        source_phrases = [
+            "discover courses",
+            "register",
+            "enrol",
+            "access lessons",
+            "track their progress",
+            "receive completion certificates",
+            "create courses",
+            "upload learning materials",
+            "organise lessons",
+            "monitor student progress",
+            "video lessons",
+            "downloadable resources",
+            "quizzes",
+            "assignments",
+            "ask questions and interact with instructors",
+            "around 2,000 registered students",
+            "approximately 100 instructors",
+            "desktop and mobile devices",
+            "online payments",
+            "protection of student information",
+            "email notifications for enrolments, assignments, course updates, and important announcements",
+            "four months",
+        ]
+        requirements = [
+            {
+                "text": f"The platform supports {phrase}.",
+                "kind": "stated",
+                "evidence": [{"phrase": phrase}],
+            }
+            for phrase in source_phrases
+        ]
+        payload = valid_analysis().model_dump()
+        payload.update(
+            {
+                "stated": [item["text"] for item in requirements],
+                "unclear": [
+                    "Whether a mobile application belongs in the first release."
+                ],
+                "to_be_confirmed": [
+                    "Payment provider, pricing, refunds, and subscriptions.",
+                    "Budget and exact launch date.",
+                ],
+                "project_brief": {
+                    **payload["project_brief"],
+                    "project_name": "LearnSphere",
+                    "objective": "Build an online learning platform.",
+                    "target_audience": "Students and independent instructors",
+                    "scope": ["Course access", "Instructor dashboards", "Payments"],
+                    "open_items": [
+                        "Payment provider",
+                        "Pricing and refund rules",
+                        "First-release mobile application scope",
+                    ],
+                },
+                "deliverables": [
+                    "Student learning experience",
+                    "Instructor course management",
+                    "Administration and payments",
+                ],
+                "clarification_questions": [
+                    {
+                        "question": "Should a mobile application be included in the first release?",
+                        "reason": "The request says mobile is being considered, but its release scope is undecided.",
+                        "evidence": [{"phrase": "mobile application in the future"}],
+                        "priority": "High",
+                        "priority_explanation": "This affects initial platform scope.",
+                        "impact_areas": ["scope", "implementation"],
+                        "depends_on": [],
+                    },
+                    {
+                        "question": "Which payment provider and pricing rules should be supported?",
+                        "reason": "Provider, pricing, refund, and subscription decisions are open.",
+                        "evidence": [{"phrase": "online payments"}],
+                        "priority": "High",
+                        "priority_explanation": "Payment decisions affect costs and implementation.",
+                        "impact_areas": ["scope", "cost", "implementation"],
+                        "depends_on": [],
+                    },
+                ],
+                "extracted_requirements": requirements,
+            }
+        )
+
+        with patch(
+            "app.services.analysis_service.generate_structured_reply",
+            return_value=json.dumps(payload),
+        ):
+            response = analyze_project_request(LEARN_SPHERE_REQUEST)
+
+        self.assertEqual(len(response.extracted_requirements), len(source_phrases))
+        self.assertEqual(len(response.clarification_questions), 2)
+        self.assertTrue(
+            any("payment provider" in item.lower() for item in response.to_be_confirmed)
+        )
+        for requirement in response.extracted_requirements:
+            evidence = requirement.evidence[0]
+            self.assertEqual(
+                LEARN_SPHERE_REQUEST[evidence.start:evidence.end],
+                evidence.phrase,
+            )
+            self.assertTrue(requirement.id.startswith("req-stated-"))
+
+    def test_long_request_with_thirty_requirements_keeps_exact_offsets(self):
+        source_phrases = [
+            f"The platform must support capability {index:02d} for student cohort 2026."
+            for index in range(1, 31)
+        ]
+        request_text = "\n".join(source_phrases)
+        self.assertLessEqual(len(request_text), 4000)
+        payload = valid_analysis().model_dump()
+        payload.update(
+            {
+                "stated": source_phrases,
+                "unclear": [],
+                "to_be_confirmed": [],
+                "deliverables": source_phrases,
+                "clarification_questions": [],
+                "extracted_requirements": [
+                    {
+                        "text": phrase,
+                        "kind": "stated",
+                        "evidence": [{"phrase": phrase}],
+                    }
+                    for phrase in source_phrases
+                ],
+            }
+        )
+
+        with patch(
+            "app.services.analysis_service.generate_structured_reply",
+            return_value=json.dumps(payload),
+        ):
+            response = analyze_project_request(request_text)
+
+        self.assertEqual(len(response.extracted_requirements), 30)
+        for phrase, requirement in zip(
+            source_phrases,
+            response.extracted_requirements,
+        ):
+            evidence = requirement.evidence[0]
+            self.assertEqual(evidence.phrase, phrase)
+            self.assertEqual(request_text[evidence.start:evidence.end], phrase)
+
+    def test_conflicting_details_remain_unclear_and_unconfirmed(self):
+        request_text = (
+            "The learning platform is intended for children. "
+            "The platform must only be available to adults."
+        )
+        payload = valid_analysis().model_dump()
+        payload.update(
+            {
+                "stated": [],
+                "unclear": [
+                    "The intended age group is conflicting and needs clarification."
+                ],
+                "to_be_confirmed": ["Confirm the permitted student age group."],
+                "project_brief": {
+                    **payload["project_brief"],
+                    "target_audience": None,
+                    "open_items": ["Permitted student age group"],
+                },
+                "clarification_questions": [
+                    {
+                        "question": "Which age group should the platform serve?",
+                        "reason": "The request gives conflicting audience details.",
+                        "evidence": [
+                            {"phrase": "intended for children"},
+                            {"phrase": "only be available to adults"},
+                        ],
+                    }
+                ],
+                "extracted_requirements": [
+                    {
+                        "text": "The target age group is unresolved.",
+                        "kind": "unclear",
+                        "evidence": [],
+                    }
+                ],
+            }
+        )
+
+        with patch(
+            "app.services.analysis_service.generate_structured_reply",
+            return_value=json.dumps(payload),
+        ):
+            response = analyze_project_request(request_text)
+
+        self.assertEqual(response.stated, [])
+        self.assertIn(
+            "The intended age group is conflicting and needs clarification.",
+            response.unclear,
+        )
+        self.assertIn(
+            "Confirm the permitted student age group.",
+            response.to_be_confirmed,
+        )
+        self.assertIsNone(response.project_brief.target_audience)
+        for question in response.clarification_questions:
+            for evidence in question.evidence:
+                self.assertEqual(
+                    request_text[evidence.start:evidence.end],
+                    evidence.phrase,
+                )
+
+    def test_reanalysis_answers_are_context_but_never_source_evidence(self):
+        request_text = "Build a public website."
+        clarification_context = (
+            "Question: Which hosting tier is required?\n"
+            "Client answer: Use enterprise hosting."
+        )
+        payload = valid_analysis().model_dump()
+        payload["stated"] = ["The client selected enterprise hosting."]
+        payload["extracted_requirements"] = [
+            {
+                "text": "The client selected enterprise hosting.",
+                "kind": "stated",
+                "evidence": [{"phrase": "enterprise hosting"}],
+            }
+        ]
+
+        with patch(
+            "app.services.analysis_service.generate_structured_reply",
+            return_value=json.dumps(payload),
+        ) as generate_reply:
+            response = analyze_project_request(
+                request_text,
+                clarification_context,
+            )
+
+        prompt = generate_reply.call_args.args[0]
+        self.assertIn(json.dumps(request_text), prompt)
+        self.assertIn(json.dumps(clarification_context), prompt)
+        self.assertEqual(response.stated, [])
+        self.assertEqual(response.extracted_requirements[0].kind, "unclear")
+        self.assertEqual(response.extracted_requirements[0].evidence, [])
+        self.assertTrue(
+            all(
+                request_text[evidence.start:evidence.end] == evidence.phrase
+                for question in response.clarification_questions
+                for evidence in question.evidence
+            )
+        )
+
+    def test_structured_analysis_uses_expanded_output_budget(self):
+        with (
+            patch("app.services.ai_service.get_ai_provider", return_value="gemini"),
+            patch(
+                "app.services.ai_service.generate_gemini_reply",
+                return_value="{}",
+            ) as generate_reply,
+        ):
+            generate_structured_reply(
+                "Analyze this request.",
+                system_instruction="Follow the schema.",
+            )
+
+        self.assertEqual(
+            generate_reply.call_args.kwargs["max_output_tokens"],
+            4096,
         )
 
     def test_prioritizes_impact_and_raises_shared_prerequisites(self):

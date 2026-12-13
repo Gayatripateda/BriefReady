@@ -8,7 +8,7 @@ from app.config import get_gemini_api_key, get_gemini_model
 GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 REQUEST_TIMEOUT_SECONDS = 30
 MAX_OUTPUT_TOKENS = 512
-MAX_STRUCTURED_OUTPUT_TOKENS = 2048
+MAX_STRUCTURED_OUTPUT_TOKENS = 4096
 
 
 class GeminiProviderError(Exception):
@@ -122,6 +122,12 @@ def generate_gemini_reply(
         or not isinstance(candidates[0], dict)
     ):
         raise GeminiProviderError(502, "Gemini returned an invalid response.")
+
+    if candidates[0].get("finishReason") == "MAX_TOKENS":
+        raise GeminiProviderError(
+            502,
+            "Gemini reached the structured analysis output limit. Please retry.",
+        )
 
     content = candidates[0].get("content")
     if not isinstance(content, dict):

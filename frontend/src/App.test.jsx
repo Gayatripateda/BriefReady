@@ -116,6 +116,10 @@ describe("BriefReady analysis workflow", () => {
     fireEvent.click(analyzeButton());
 
     expect(await screen.findByText("Analyzing request…")).toBeTruthy();
+    expect(requestInput().disabled).toBe(true);
+    expect(
+      screen.getByText(/This can take a little while; your workspace remains available/),
+    ).toBeTruthy();
     expect(analyzeProjectRequest).toHaveBeenCalledWith(
       "Fixture: create a bookstore website.",
     );
@@ -150,6 +154,25 @@ describe("BriefReady analysis workflow", () => {
     ).toBeTruthy();
   });
 
+  it("does not submit duplicate analysis requests from repeated form submits", async () => {
+    const deferred = createDeferred();
+    analyzeProjectRequest.mockReturnValue(deferred.promise);
+    renderWorkspace();
+    fireEvent.click(screen.getByRole("button", { name: "Start a new project" }));
+    fireEvent.change(requestInput(), {
+      target: { value: "Fixture: create a bookstore website." },
+    });
+
+    const form = requestInput().closest("form");
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+
+    expect(analyzeProjectRequest).toHaveBeenCalledOnce();
+    await act(async () => deferred.resolve(analysisFixture));
+    expect(await screen.findByText("Analysis complete")).toBeTruthy();
+    expect(requestInput().disabled).toBe(false);
+  });
+
   it("saves a draft locally and exposes edit and copy controls", () => {
     renderWorkspace();
     fireEvent.click(screen.getByRole("button", { name: "Overview" }));
@@ -162,7 +185,7 @@ describe("BriefReady analysis workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Saved briefs" }));
 
     expect(
-      screen.getByRole("heading", { name: "Lumen Yoga Studio website" }),
+      screen.getByRole("heading", { name: "LearnSphere online learning platform" }),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy brief" })).toBeTruthy();
@@ -240,7 +263,7 @@ describe("BriefReady analysis workflow", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Saved briefs" }));
     expect(
-      await screen.findByRole("heading", { name: "Lumen Yoga Studio website" }),
+      await screen.findByRole("heading", { name: "LearnSphere online learning platform" }),
     ).toBeTruthy();
   });
 
@@ -385,10 +408,32 @@ describe("BriefReady analysis workflow", () => {
     expect(screen.queryByText("Analysis could not be completed")).toBeNull();
   });
 
+  it("allows a manual retry after an initial provider failure", async () => {
+    analyzeProjectRequest
+      .mockRejectedValueOnce(new Error("Gemini took too long to respond."))
+      .mockResolvedValueOnce(analysisFixture);
+
+    renderWorkspace();
+    fireEvent.click(screen.getByRole("button", { name: "Start a new project" }));
+    fireEvent.change(requestInput(), {
+      target: { value: "Fixture: request for retry." },
+    });
+    fireEvent.click(analyzeButton());
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Gemini took too long to respond.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Retry analysis" }));
+    expect(await screen.findByText("Analysis complete")).toBeTruthy();
+    expect(analyzeProjectRequest).toHaveBeenCalledTimes(2);
+    expect(analyzeButton().disabled).toBe(false);
+  });
+
   it("keeps answers and the previous analysis when reanalysis fails", async () => {
     analyzeProjectRequest
       .mockResolvedValueOnce(analysisFixture)
-      .mockRejectedValueOnce(new Error("Fixture: reanalysis unavailable."));
+      .mockRejectedValueOnce(new Error("Gemini took too long to respond."))
+      .mockResolvedValueOnce(analysisFixture);
     renderWorkspace();
 
     fireEvent.click(screen.getByRole("button", { name: "Start a new project" }));
@@ -411,13 +456,22 @@ describe("BriefReady analysis workflow", () => {
     expect(screen.getByLabelText("Your answer or confirmed detail").value).toBe(
       "Fixture: the client confirms a September launch.",
     );
+    expect(
+      screen.getByText(analysisFixture.clarification_questions[0].question),
+    ).toBeTruthy();
     expect(analyzeProjectRequest).toHaveBeenLastCalledWith(
-      [
-        "Fixture: create a bookstore website.",
-        "Client-provided clarification answers:",
-        `Question: ${analysisFixture.clarification_questions[0].question}\nClient answer: Fixture: the client confirms a September launch.`,
-      ].join("\n\n"),
+      "Fixture: create a bookstore website.",
+      `Question: ${analysisFixture.clarification_questions[0].question}\nClient answer: Fixture: the client confirms a September launch.`,
     );
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry reanalysis" }));
+    expect(
+      await screen.findByRole("button", { name: "View updated analysis" }),
+    ).toBeTruthy();
+    expect(analyzeProjectRequest).toHaveBeenCalledTimes(3);
+    expect(
+      screen.getByLabelText("Your answer or confirmed detail").value,
+    ).toBe("Fixture: the client confirms a September launch.");
 
     fireEvent.click(screen.getByRole("button", { name: "Analyze request" }));
     expect(screen.getByText(analysisFixture.stated[0])).toBeTruthy();
@@ -866,7 +920,8 @@ describe("BriefReady analysis workflow", () => {
     expect(screen.getByText("Fixture: payment provider selection.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Clarifications" }));
     expect(analyzeProjectRequest).toHaveBeenLastCalledWith(
-      "Fixture: create a bookstore website.\n\nClient-provided clarification answers:\n\nQuestion: Fixture: when should the bookstore website launch?\nClient answer: Fixture: launch in September.",
+      "Fixture: create a bookstore website.",
+      "Question: Fixture: when should the bookstore website launch?\nClient answer: Fixture: launch in September.",
     );
 
     fireEvent.change(
@@ -890,9 +945,8 @@ describe("BriefReady analysis workflow", () => {
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Clarifications" }));
     expect(analyzeProjectRequest).toHaveBeenLastCalledWith(
+      "Fixture: create a bookstore website.",
       [
-        "Fixture: create a bookstore website.",
-        "Client-provided clarification answers:",
         `Question: ${analysisFixture.clarification_questions[0].question}\nClient answer: ${firstAnswer}`,
         `Question: ${secondQuestion.question}\nClient answer: ${secondAnswer}`,
       ].join("\n\n"),
@@ -984,7 +1038,7 @@ describe("BriefReady analysis workflow", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Saved briefs" }));
     fireEvent.click(
-      screen.getByRole("button", { name: "Remove Lumen Yoga Studio website" }),
+      screen.getByRole("button", { name: "Remove LearnSphere online learning platform" }),
     );
     expect(screen.getByText("No saved briefs yet")).toBeTruthy();
 

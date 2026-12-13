@@ -32,6 +32,9 @@ def analyze(request: AnalysisRequest, http_request: Request) -> AnalysisResponse
         )
 
     try:
-        return analyze_project_request(request_text)
+        return analyze_project_request(
+            request_text,
+            request.clarification_context,
+        )
     except AnalysisServiceError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from None

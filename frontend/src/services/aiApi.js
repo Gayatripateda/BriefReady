@@ -187,8 +187,16 @@ export async function sendPrompt(prompt) {
   return data.reply;
 }
 
-export async function analyzeProjectRequest(requestText) {
+export async function analyzeProjectRequest(
+  requestText,
+  clarificationContext = "",
+) {
   const apiBaseUrl = getApiBaseUrl();
+  const requestBody = { request_text: requestText };
+  if (clarificationContext) {
+    requestBody.clarification_context = clarificationContext;
+  }
+
   let response;
   try {
     response = await fetch(`${apiBaseUrl}/api/analyze`, {
@@ -196,7 +204,7 @@ export async function analyzeProjectRequest(requestText) {
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ request_text: requestText }),
+      body: JSON.stringify(requestBody),
     });
   } catch (error) {
     throw new Error(

@@ -116,6 +116,7 @@ function App() {
   const workspaceRef = useRef(restoredWorkspace.workspace);
   const noticeTimeout = useRef(null);
   const analysisRunId = useRef(0);
+  const analysisInFlight = useRef(false);
   const savedBriefs = [
     ...accountProjects.map((project) => ({ ...project, source: "account" })),
     ...localSavedBriefs.map((brief) => ({ ...brief, source: "device" })),
@@ -230,6 +231,10 @@ function App() {
   }
 
   function handleRequestChange(value) {
+    if (analysisInFlight.current) {
+      return;
+    }
+
     analysisRunId.current += 1;
     updateWorkspace({
       requestText: value,
@@ -244,8 +249,8 @@ function App() {
     setAnalysisState({ status: "idle" });
   }
 
-  async function runAnalysis(requestText, mode) {
-    if (analysisState.status === "loading") {
+  async function runAnalysis(requestText, mode, clarificationContext = "") {
+    if (analysisInFlight.current) {
       return;
     }
 
@@ -257,21 +262,24 @@ function App() {
       });
       return;
     }
-    if (request.length > 4000) {
+    if (request.length > 4000 || clarificationContext.length > 4000) {
       setAnalysisState({
         status: "error",
         message:
-          "The original request and clarification answers must fit within 4,000 characters.",
+          "The original request and clarification context must each fit within 4,000 characters.",
       });
       return;
     }
 
     const runId = analysisRunId.current + 1;
     analysisRunId.current = runId;
+    analysisInFlight.current = true;
     setAnalysisState({ status: "loading", message: "", mode });
 
     try {
-      const analysis = await analyzeProjectRequest(request);
+      const analysis = clarificationContext
+        ? await analyzeProjectRequest(request, clarificationContext)
+        : await analyzeProjectRequest(request);
       if (runId !== analysisRunId.current) {
         return;
       }
@@ -292,11 +300,21 @@ function App() {
             ? error.message
             : "The analysis request failed. Please try again.",
       });
+    } finally {
+      analysisInFlight.current = false;
     }
   }
 
   async function handleAnalyzeRequest(event) {
     event.preventDefault();
+    await runAnalysis(workspaceRef.current.requestText, "analysis");
+  }
+
+  async function handleRetryAnalysis() {
+    if (analysisState.mode === "reanalyze") {
+      await handleReanalyze();
+      return;
+    }
     await runAnalysis(workspaceRef.current.requestText, "analysis");
   }
 
@@ -319,12 +337,11 @@ function App() {
           `Question: ${question.question}\nClient answer: ${question.answer.trim()}`,
       )
       .join("\n\n");
-    const requestWithClarifications = [
-      workspaceRef.current.requestText.trim(),
-      "Client-provided clarification answers:",
+    await runAnalysis(
+      workspaceRef.current.requestText,
+      "reanalyze",
       clarificationText,
-    ].join("\n\n");
-    await runAnalysis(requestWithClarifications, "reanalyze");
+    );
   }
 
   async function handleAuthenticate({ email, password, mode }) {
@@ -839,6 +856,7 @@ function App() {
               onOpenBrief={() => setActiveView("brief")}
               onOpenQuestions={() => setActiveView("questions")}
               onRequestChange={handleRequestChange}
+              onRetry={handleRetryAnalysis}
               onResetAnalysis={() =>
                 setAnalysisState({
                   status: workspaceRef.current.analysis ? "success" : "idle",

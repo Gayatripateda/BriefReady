@@ -247,6 +247,14 @@ function ClarificationPage({
                 Your answers and previous analysis are still available. You can
                 retry when ready.
               </small>
+              <Button
+                className="br-primary-button"
+                onClick={onReanalyze}
+                size="small"
+                variant="secondary"
+              >
+                Retry reanalysis
+              </Button>
             </div>
           )}
           <Button

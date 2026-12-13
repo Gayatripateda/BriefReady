@@ -225,6 +225,30 @@ class GeminiProviderTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 502)
         self.assertEqual(raised.exception.detail, "Gemini returned no text to display.")
 
+    def test_max_tokens_finish_reason_reports_truncated_structured_output(self):
+        payload = {
+            "candidates": [
+                {
+                    "finishReason": "MAX_TOKENS",
+                    "content": {"parts": [{"text": '{"stated":['}]},
+                }
+            ]
+        }
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test"}):
+            with patch(
+                "app.services.providers.gemini.urlopen",
+                return_value=FakeResponse(payload),
+            ):
+                with self.assertRaises(GeminiProviderError) as raised:
+                    generate_gemini_reply(
+                        "Analyze",
+                        response_mime_type="application/json",
+                    )
+
+        self.assertEqual(raised.exception.status_code, 502)
+        self.assertIn("output limit", raised.exception.detail)
+
     def test_non_string_text_fields_are_ignored(self):
         payload = {
             "candidates": [

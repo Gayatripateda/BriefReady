@@ -37,6 +37,19 @@ describe("analyzeProjectRequest", () => {
     expect(JSON.parse(options.body)).toEqual({ request_text: requestText });
   });
 
+  it("sends clarification context separately from the original request", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(analysisFixture));
+    const requestText = "Fixture: original client request.";
+    const clarificationContext = "Question: launch date?\nClient answer: September.";
+
+    await analyzeProjectRequest(requestText, clarificationContext);
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      request_text: requestText,
+      clarification_context: clarificationContext,
+    });
+  });
+
   it("surfaces the backend detail for a rejected request", async () => {
     fetchMock.mockResolvedValue(
       jsonResponse({ detail: "Fixture: Gemini is unavailable." }, false),

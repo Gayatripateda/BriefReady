@@ -87,7 +87,7 @@ describe("workspace home", () => {
     expect(
       screen.getByText(/Example content is separate from your projects/),
     ).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Lumen Yoga Studio website" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "LearnSphere online learning platform" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Continue working" })).toBeNull();
   });
 

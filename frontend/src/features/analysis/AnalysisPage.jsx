@@ -118,14 +118,17 @@ function RequirementCard({
   );
 }
 
-function AnalysisStatus({ analysisState, hasRequest, onReset }) {
+function AnalysisStatus({ analysisState, hasRequest, onReset, onRetry }) {
   if (analysisState.status === "loading") {
     return (
       <div aria-live="polite" className="br-analysis-state" role="status">
         <span aria-hidden="true" className="br-loading-spinner" />
         <span>
           <strong>Analyzing request…</strong>
-          <small>Organizing requirements into clear next steps.</small>
+          <small>
+            Gemini is reviewing the request. This can take a little while; your
+            workspace remains available.
+          </small>
         </span>
       </div>
     );
@@ -139,6 +142,11 @@ function AnalysisStatus({ analysisState, hasRequest, onReset }) {
           <strong>Analysis could not be completed</strong>
           <small>{analysisState.message}</small>
         </span>
+        <Button onClick={onRetry} size="small" variant="secondary">
+          {analysisState.mode === "reanalyze"
+            ? "Retry reanalysis"
+            : "Retry analysis"}
+        </Button>
         <Button onClick={onReset} size="small" variant="secondary">
           Dismiss
         </Button>
@@ -210,6 +218,7 @@ function AnalysisPage({
   onOpenQuestions,
   onRequestChange,
   onResetAnalysis,
+  onRetry,
   questions,
   requestText,
 }) {
@@ -264,6 +273,7 @@ function AnalysisPage({
             Client project request
           </label>
           <textarea
+            disabled={analysisState.status === "loading"}
             id="client-request"
             maxLength={4000}
             onChange={(event) => onRequestChange(event.target.value)}
@@ -278,6 +288,7 @@ function AnalysisPage({
             <div className="br-request-buttons">
               <Button
                 className="br-secondary-button"
+                disabled={analysisState.status === "loading"}
                 onClick={onLoadSample}
                 type="button"
               >
@@ -286,7 +297,7 @@ function AnalysisPage({
               </Button>
               <Button
                 className="br-clear-button"
-                disabled={!requestText}
+                disabled={!requestText || analysisState.status === "loading"}
                 onClick={onClearRequest}
                 type="button"
                 variant="ghost"
@@ -345,6 +356,7 @@ function AnalysisPage({
           analysisState={analysisState}
           hasRequest={hasRequest}
           onReset={onResetAnalysis}
+          onRetry={onRetry}
         />
         <div className="br-requirements-grid">
           {requirementCategories.map((category) => (

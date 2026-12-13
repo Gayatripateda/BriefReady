@@ -80,23 +80,35 @@ class AnalysisApiTests(unittest.TestCase):
 
     def test_analysis_returns_the_validated_structured_result(self):
         expected = valid_analysis()
+        clarification_context = "Question: launch date? Answer: September."
         with patch(
             "app.api.analysis.analyze_project_request",
             return_value=expected,
         ) as analyze_request:
             response = analyze(
-                AnalysisRequest(request_text="  Build a public website.  "),
+                AnalysisRequest(
+                    request_text="  Build a public website.  ",
+                    clarification_context=clarification_context,
+                ),
                 create_request(),
             )
 
         self.assertEqual(response, expected)
-        analyze_request.assert_called_once_with("Build a public website.")
+        analyze_request.assert_called_once_with(
+            "Build a public website.",
+            clarification_context,
+        )
 
     def test_analysis_rejects_empty_or_oversized_request_text(self):
         for request_text in ("", "   ", "a" * 4001):
             with self.subTest(request_text_length=len(request_text)):
                 with self.assertRaises(ValidationError):
                     AnalysisRequest(request_text=request_text)
+        with self.assertRaises(ValidationError):
+            AnalysisRequest(
+                request_text="Build a public website.",
+                clarification_context="a" * 4001,
+            )
 
     def test_analysis_returns_a_safe_provider_failure(self):
         with patch(

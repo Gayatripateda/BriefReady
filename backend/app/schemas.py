@@ -12,6 +12,7 @@ class BriefReadyModel(BaseModel):
 
 class AnalysisRequest(BriefReadyModel):
     request_text: Annotated[str, Field(min_length=1, max_length=4000)]
+    clarification_context: Annotated[str, Field(max_length=4000)] = ""
 
 
 class ProjectBrief(BriefReadyModel):
