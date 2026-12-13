@@ -18,6 +18,24 @@ class GeminiProviderError(Exception):
         super().__init__(detail)
 
 
+def _read_provider_error(exc: HTTPError, api_key: str) -> tuple[str | None, str]:
+    try:
+        payload = json.loads(exc.read().decode("utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError):
+        payload = {}
+
+    provider_error = payload.get("error") if isinstance(payload, dict) else None
+    if not isinstance(provider_error, dict):
+        return None, ""
+
+    category = provider_error.get("status")
+    category = category if isinstance(category, str) else None
+    message = provider_error.get("message")
+    if not isinstance(message, str) or not message.strip():
+        return category, ""
+    return category, message.replace(api_key, "[redacted]")[:500]
+
+
 def generate_gemini_reply(
     prompt: str,
     *,
@@ -68,7 +86,23 @@ def generate_gemini_reply(
             raise GeminiProviderError(
                 503, "Gemini rejected the backend configuration."
             ) from None
-        raise GeminiProviderError(502, "Gemini returned an error.") from None
+        category, message = _read_provider_error(exc, api_key)
+        if exc.code == 400:
+            category_text = f" ({category})" if category else ""
+            message = message or "Gemini rejected the request as invalid."
+            raise GeminiProviderError(
+                400,
+                f"Gemini rejected the request{category_text}: {message}",
+            ) from None
+        message_text = (
+            f": {message}"
+            if message
+            else ""
+        )
+        raise GeminiProviderError(
+            502,
+            f"Gemini returned HTTP {exc.code}{message_text}.",
+        ) from None
     except URLError as exc:
         if isinstance(exc.reason, TimeoutError):
             raise GeminiProviderError(504, "Gemini took too long to respond.") from None

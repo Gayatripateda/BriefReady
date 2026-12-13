@@ -129,6 +129,74 @@ class GeminiProviderTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 429)
         self.assertNotIn("provider details", raised.exception.detail)
 
+    def test_invalid_provider_request_preserves_meaningful_400_error(self):
+        error = HTTPError(
+            url="https://example.invalid",
+            code=400,
+            msg="bad request",
+            hdrs=None,
+            fp=io.BytesIO(
+                b'{"error":{"status":"INVALID_ARGUMENT","message":"Schema has too many states."}}'
+            ),
+        )
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test"}):
+            with patch(
+                "app.services.providers.gemini.urlopen", side_effect=error
+            ):
+                with self.assertRaises(GeminiProviderError) as raised:
+                    generate_gemini_reply("Hello")
+
+        self.assertEqual(raised.exception.status_code, 400)
+        self.assertIn("INVALID_ARGUMENT", raised.exception.detail)
+        self.assertIn("Schema has too many states.", raised.exception.detail)
+
+    def test_provider_error_message_never_returns_the_api_key(self):
+        api_key = "private-test-key"
+        error = HTTPError(
+            url="https://example.invalid",
+            code=400,
+            msg="bad request",
+            hdrs=None,
+            fp=io.BytesIO(
+                json.dumps(
+                    {"error": {"message": f"Rejected key {api_key}"}}
+                ).encode()
+            ),
+        )
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": api_key}):
+            with patch(
+                "app.services.providers.gemini.urlopen", side_effect=error
+            ):
+                with self.assertRaises(GeminiProviderError) as raised:
+                    generate_gemini_reply("Hello")
+
+        self.assertNotIn(api_key, raised.exception.detail)
+        self.assertIn("[redacted]", raised.exception.detail)
+
+    def test_upstream_server_error_includes_safe_provider_category(self):
+        error = HTTPError(
+            url="https://example.invalid",
+            code=500,
+            msg="internal error",
+            hdrs=None,
+            fp=io.BytesIO(
+                b'{"error":{"status":"INTERNAL","message":"Temporary provider issue."}}'
+            ),
+        )
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test"}):
+            with patch(
+                "app.services.providers.gemini.urlopen", side_effect=error
+            ):
+                with self.assertRaises(GeminiProviderError) as raised:
+                    generate_gemini_reply("Hello")
+
+        self.assertEqual(raised.exception.status_code, 502)
+        self.assertIn("HTTP 500", raised.exception.detail)
+        self.assertIn("Temporary provider issue.", raised.exception.detail)
+
     def test_invalid_provider_payload_returns_a_safe_error(self):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test"}):
             with patch(

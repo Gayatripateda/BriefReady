@@ -13,6 +13,7 @@ const viewTitles = {
 };
 
 function Topbar({
+  accountEmail,
   activeView,
   isCompactNav,
   isDrawerOpen,
@@ -26,6 +27,8 @@ function Topbar({
   const controlsRef = useRef(null);
   const pageTitle = viewTitles[activeView] ?? viewTitles.home;
   const visiblePanel = openPanel.view === activeView ? openPanel.id : "";
+  const accountLabel = accountEmail || "Local workspace";
+  const accountInitial = accountEmail?.charAt(0).toUpperCase() || "L";
 
   useEffect(() => {
     if (!visiblePanel) {
@@ -98,7 +101,7 @@ function Topbar({
       <div className="br-topbar-actions">
         <span className="br-preview-status">
           <span aria-hidden="true" />
-          Personal workspace
+          {accountEmail ? "Account synced" : "Local workspace"}
         </span>
         <Button
           aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
@@ -148,9 +151,9 @@ function Topbar({
               variant="secondary"
             >
               <span aria-hidden="true" className="br-user-avatar">
-                GP
+                {accountInitial}
               </span>
-              <span className="br-profile-trigger-name">Gayatri Pateda</span>
+              <span className="br-profile-trigger-name">{accountLabel}</span>
               <Icon name="chevronDown" size={15} />
             </Button>
             {visiblePanel === "profile" && (
@@ -160,9 +163,13 @@ function Topbar({
                 id="br-profile-panel"
                 role="dialog"
               >
-                <strong>Gayatri Pateda</strong>
-                <span>Personal workspace</span>
-                <p>Project data is saved in this browser.</p>
+                <strong>{accountLabel}</strong>
+                <span>{accountEmail ? "Account projects" : "Saved on this device"}</span>
+                <p>
+                  {accountEmail
+                    ? "Account projects are stored on the BriefReady server."
+                    : "Sign in to sync projects across devices."}
+                </p>
               </div>
             )}
           </div>

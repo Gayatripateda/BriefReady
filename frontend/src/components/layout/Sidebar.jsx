@@ -28,6 +28,7 @@ const navigationGroups = [
 ];
 
 function Sidebar({
+  accountEmail,
   activeView,
   isCollapsed,
   isInert,
@@ -38,6 +39,8 @@ function Sidebar({
 }) {
   const displayProjectName = projectName.trim() || "Untitled project";
   const projectInitial = displayProjectName.charAt(0).toUpperCase();
+  const accountLabel = accountEmail || "Local workspace";
+  const accountInitial = accountEmail?.charAt(0).toUpperCase() || "L";
 
   return (
     <aside
@@ -123,14 +126,14 @@ function Sidebar({
           aria-label="Profile"
           className="br-sidebar-profile"
           role="group"
-          title="Gayatri Pateda"
+          title={accountLabel}
         >
           <span aria-hidden="true" className="br-profile-avatar">
-            GP
+            {accountInitial}
           </span>
           <span className="br-profile-copy">
-            <strong>Gayatri Pateda</strong>
-            <span>Personal workspace</span>
+            <strong>{accountLabel}</strong>
+            <span>{accountEmail ? "Account projects" : "Saved on this device"}</span>
           </span>
         </div>
       </div>

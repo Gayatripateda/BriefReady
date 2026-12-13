@@ -875,6 +875,14 @@ textarea:focus-visible {
   line-height: 1.55;
 }
 
+.br-evidence-link {
+  display: block;
+  margin-top: 4px;
+  color: var(--br-muted);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
 .br-requirement-list li::before {
   position: absolute;
   top: 6px;
@@ -1774,9 +1782,33 @@ textarea:focus-visible {
   font-weight: 650;
 }
 
+.br-priority-high {
+  background: var(--br-danger-soft);
+  color: var(--br-danger);
+}
+
+.br-priority-medium {
+  background: var(--br-amber-soft);
+  color: var(--br-amber);
+}
+
+.br-priority-low {
+  background: var(--br-green-soft);
+  color: var(--br-green);
+}
+
 .br-priority-important {
   background: var(--br-blue-soft);
   color: var(--br-blue);
+}
+
+.br-priority-explanation,
+.br-impact-areas,
+.br-question-dependencies {
+  margin: 6px 0 0;
+  color: var(--br-muted);
+  font-size: 10px;
+  line-height: 1.45;
 }
 
 .br-priority-for-planning {
@@ -3568,5 +3600,124 @@ textarea:focus-visible {
 @media (max-width: 700px) {
   .app-root[data-theme] .br-home-hero {
     border-radius: var(--br-radius-panel);
+  }
+}
+
+.br-account-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.8fr);
+  gap: 20px;
+  padding: 22px;
+  border: 1px solid var(--br-border);
+  border-radius: var(--br-radius-panel);
+  background: var(--br-surface);
+  margin-bottom: 20px;
+}
+
+.br-account-panel h2 {
+  margin: 0;
+  color: var(--br-text);
+  font-size: 1.1rem;
+}
+
+.br-account-panel p {
+  margin: 8px 0 0;
+  color: var(--br-muted);
+}
+
+.br-account-form {
+  display: grid;
+  gap: 12px;
+}
+
+.br-account-actions,
+.br-share-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.br-share-link {
+  justify-content: flex-start;
+  padding-top: 12px;
+  border-top: 1px solid var(--br-border);
+}
+
+.br-share-link p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--br-muted);
+  font-size: 0.86rem;
+}
+
+.br-share-link a {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--br-accent);
+}
+
+.br-shared-page {
+  width: min(100% - 32px, 900px);
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 24px 0 48px;
+}
+
+.br-shared-header,
+.br-shared-document > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+}
+
+.br-shared-header {
+  margin-bottom: 28px;
+  color: var(--br-muted);
+}
+
+.br-shared-header a {
+  color: var(--br-text);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.br-shared-document {
+  padding: clamp(20px, 5vw, 44px);
+  border: 1px solid var(--br-border);
+  border-radius: var(--br-radius-panel);
+  background: var(--br-surface);
+}
+
+.br-shared-document h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.br-shared-document > header > div > p:last-child {
+  color: var(--br-muted);
+}
+
+.br-shared-deliverables {
+  margin-top: 28px;
+}
+
+.br-shared-disclaimer {
+  margin: 28px 0 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--br-border);
+  color: var(--br-muted);
+  font-size: 0.88rem;
+}
+
+@media (max-width: 700px) {
+  .br-account-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .br-shared-document > header {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }

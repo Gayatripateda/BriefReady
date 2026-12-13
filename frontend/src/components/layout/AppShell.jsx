@@ -15,6 +15,7 @@ function getCompactNavSnapshot() {
 }
 
 function AppShell({
+  accountEmail,
   activeView,
   children,
   projectName,
@@ -108,6 +109,7 @@ function AppShell({
       }`}
     >
       <Sidebar
+        accountEmail={accountEmail}
         activeView={activeView}
         isCollapsed={isSidebarCollapsed}
         isInert={isCompactNav && !isDrawerOpen}
@@ -126,6 +128,7 @@ function AppShell({
       )}
       <div className="br-workspace">
         <Topbar
+          accountEmail={accountEmail}
           activeView={activeView}
           isCompactNav={isCompactNav}
           isDrawerOpen={isDrawerOpen}

@@ -1,12 +1,17 @@
+import { useState } from "react";
 import { Button } from "../../components/ui/Button.jsx";
 import { CopyButton } from "../../components/ui/CopyButton.jsx";
 import { Icon } from "../../components/ui/Icon.jsx";
+import { downloadProjectBrief } from "../../services/briefExport.js";
+import AccountPanel from "./AccountPanel.jsx";
 
-function formatUpdatedAt(value) {
+function formatUpdatedAt(value, source) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
-    ? "Saved locally"
-    : `Updated ${date.toLocaleDateString()}`;
+    ? source === "device"
+      ? "On this device"
+      : "Saved to account"
+    : `${source === "device" ? "On this device · " : ""}Updated ${date.toLocaleDateString()}`;
 }
 
 function briefCopyText(workspace) {
@@ -46,7 +51,51 @@ function briefCopyText(workspace) {
   return sections.map(([title, value]) => `${title}\n${value}`).join("\n\n");
 }
 
-function SavedBriefsPage({ briefs, onDelete, onEdit, onStartAnalysis }) {
+function SavedBriefsPage({
+  account,
+  authBusy,
+  authError,
+  briefs,
+  onAuthenticate,
+  onDelete,
+  onEdit,
+  onImportLocalBrief,
+  onLogout,
+  onRevokeShare,
+  onShare,
+  onStartAnalysis,
+}) {
+  const [shareLinks, setShareLinks] = useState({});
+  const [actionError, setActionError] = useState("");
+
+  async function handleShare(id) {
+    setActionError("");
+    try {
+      const link = await onShare(id);
+      setShareLinks((current) => ({ ...current, [id]: link }));
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : "The share link could not be created.",
+      );
+    }
+  }
+
+  async function handleRevokeShare(id) {
+    setActionError("");
+    try {
+      await onRevokeShare(id);
+      setShareLinks((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : "The share link could not be revoked.",
+      );
+    }
+  }
+
   return (
     <div className="br-page">
       <header className="br-page-heading">
@@ -54,13 +103,28 @@ function SavedBriefsPage({ briefs, onDelete, onEdit, onStartAnalysis }) {
           <p className="br-eyebrow">PROJECT WORKSPACE / SAVED BRIEFS</p>
           <h1>Your project briefs.</h1>
           <p className="br-page-description">
-            Saved briefs stay in this browser and can be reopened or copied.
+            Sign in to sync projects across devices. Guest projects remain in
+            this browser.
           </p>
         </div>
         <span className="br-page-icon">
           <Icon name="fileText" size={19} />
         </span>
       </header>
+
+      <AccountPanel
+        account={account}
+        authBusy={authBusy}
+        authError={authError}
+        onAuthenticate={onAuthenticate}
+        onLogout={onLogout}
+      />
+
+      {actionError && (
+        <p className="br-storage-error" role="alert">
+          {actionError}
+        </p>
+      )}
 
       {briefs.length === 0 ? (
         <section className="br-empty-panel">
@@ -87,6 +151,13 @@ function SavedBriefsPage({ briefs, onDelete, onEdit, onStartAnalysis }) {
               (item) => item.checked,
             ).length;
             const isConfirmed = workspace.reviewStatus === "confirmed";
+            const importedProjectExists = savedBrief.importedProjectId
+              ? briefs.some(
+                  (item) =>
+                    item.source === "account" &&
+                    item.id === savedBrief.importedProjectId,
+                )
+              : false;
 
             return (
               <article className="br-saved-card" key={savedBrief.id}>
@@ -96,7 +167,7 @@ function SavedBriefsPage({ briefs, onDelete, onEdit, onStartAnalysis }) {
                   >
                     {isConfirmed ? "Confirmed" : "Draft"}
                   </span>
-                  <span>{formatUpdatedAt(savedBrief.updatedAt)}</span>
+                  <span>{formatUpdatedAt(savedBrief.updatedAt, savedBrief.source)}</span>
                 </div>
                 <h2>{savedBrief.title}</h2>
                 <p className="br-saved-objective">
@@ -122,14 +193,65 @@ function SavedBriefsPage({ briefs, onDelete, onEdit, onStartAnalysis }) {
                     text={briefCopyText(workspace)}
                   />
                   <Button
+                    onClick={() => downloadProjectBrief(savedBrief)}
+                    variant="secondary"
+                  >
+                    Download
+                  </Button>
+                  {savedBrief.source === "account" && (
+                    <>
+                      <Button
+                        onClick={() => handleShare(savedBrief.id)}
+                        variant="secondary"
+                      >
+                        {savedBrief.shareEnabled ? "Create new share link" : "Create share link"}
+                      </Button>
+                      {savedBrief.shareEnabled && (
+                        <Button
+                          onClick={() => handleRevokeShare(savedBrief.id)}
+                          variant="ghost"
+                        >
+                          Revoke share link
+                        </Button>
+                      )}
+                    </>
+                  )}
+                  {savedBrief.source === "device" && account && (
+                    importedProjectExists ? (
+                      <span className="br-save-hint">Imported to account</span>
+                    ) : (
+                      <Button
+                        onClick={() => onImportLocalBrief(savedBrief)}
+                        variant="secondary"
+                      >
+                        Add to account
+                      </Button>
+                    )
+                  )}
+                  <Button
                     aria-label={`Remove ${savedBrief.title}`}
                     className="br-saved-remove"
-                    onClick={() => onDelete(savedBrief.id)}
+                    onClick={() => onDelete(savedBrief)}
                     variant="ghost"
                   >
                     Remove
                   </Button>
                 </div>
+                {shareLinks[savedBrief.id] && (
+                  <div className="br-share-link">
+                    <p>
+                      Anyone with this link can view the brief. It does not
+                      include the original request, analysis evidence, or answers.
+                    </p>
+                    <a href={shareLinks[savedBrief.id]}>
+                      {shareLinks[savedBrief.id]}
+                    </a>
+                    <CopyButton
+                      label="Copy share link"
+                      text={shareLinks[savedBrief.id]}
+                    />
+                  </div>
+                )}
               </article>
             );
           })}

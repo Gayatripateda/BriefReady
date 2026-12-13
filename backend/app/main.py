@@ -3,6 +3,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.analysis import router as analysis_router
 from app.api.ai import router as ai_router
+from app.api.auth import router as auth_router
+from app.api.projects import router as projects_router
 from app.config import get_cors_settings
 
 cors_origins, cors_origin_regex = get_cors_settings()
@@ -24,6 +26,8 @@ app.add_middleware(
 
 app.include_router(ai_router)
 app.include_router(analysis_router)
+app.include_router(auth_router)
+app.include_router(projects_router)
 
 
 @app.get("/")

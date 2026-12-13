@@ -8,12 +8,35 @@ function createItemId(prefix, index, text) {
   return `${prefix}-${index + 1}-${slug || "item"}`;
 }
 
+function normalizeQuestionText(value) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
 export function mapAnalysisToWorkspace(analysis, workspace) {
   const brief = analysis.project_brief;
   const previousDeliverables = workspace.analysis
     ? workspace.deliverables
     : [];
   const previousQuestions = workspace.analysis ? workspace.questions : [];
+  const previousRequirements = workspace.analysis?.extracted_requirements || [];
+  const extractedRequirements = (analysis.extracted_requirements || []).map(
+    (requirement) => {
+      const previous = previousRequirements.find(
+        (item) =>
+          item.id === requirement.id ||
+          (item.text === requirement.text &&
+            item.kind === requirement.kind),
+      );
+      return {
+        ...requirement,
+        id: requirement.id || previous?.id,
+        evidence:
+          requirement.evidence?.length
+            ? requirement.evidence
+            : previous?.evidence || [],
+      };
+    },
+  );
 
   const deliverables = analysis.deliverables.map((text, index) => {
     const previous = previousDeliverables.find((item) => item.text === text);
@@ -24,24 +47,80 @@ export function mapAnalysisToWorkspace(analysis, workspace) {
     };
   });
 
-  const questions = analysis.clarification_questions.map((item, index) => {
+  const answerHistory = workspace.clarificationAnswers || [];
+  const questions = [];
+  const seenQuestions = new Set();
+
+  for (const [index, item] of analysis.clarification_questions.entries()) {
+    const key = normalizeQuestionText(item.question);
+    if (seenQuestions.has(key)) {
+      continue;
+    }
+    seenQuestions.add(key);
+
     const previous = previousQuestions.find(
-      (question) =>
-        question.question === item.question && question.context === item.reason,
+      (question) => normalizeQuestionText(question.question) === key,
     );
-    return {
-      id: previous?.id || createItemId("question", index, item.question),
+    const history = answerHistory.find(
+      (answer) => normalizeQuestionText(answer.question) === key,
+    );
+    const answer = previous?.answer || history?.answer || "";
+    questions.push({
+      id:
+        item.id ||
+        previous?.id ||
+        createItemId("question", index, item.question),
       question: item.question,
       context: item.reason,
-      answer: previous?.answer || "",
-      priority: null,
-      resolved: previous?.resolved || false,
-    };
-  });
+      answer,
+      priority: item.priority ?? previous?.priority ?? null,
+      priorityExplanation:
+        item.priority_explanation ||
+        previous?.priorityExplanation ||
+        "",
+      impactAreas:
+        item.impact_areas || previous?.impactAreas || [],
+      dependsOn: item.depends_on || previous?.dependsOn || [],
+      resolved: previous?.resolved || Boolean(answer.trim()),
+      historyOnly: false,
+      evidence:
+        item.evidence?.length
+          ? item.evidence
+          : previous?.evidence || history?.evidence || [],
+    });
+  }
+
+  for (const [index, answer] of answerHistory.entries()) {
+    const key = normalizeQuestionText(answer.question);
+    if (seenQuestions.has(key)) {
+      continue;
+    }
+    seenQuestions.add(key);
+    const previous = previousQuestions.find(
+      (question) => normalizeQuestionText(question.question) === key,
+    );
+    questions.push({
+      ...previous,
+      id: previous?.id || createItemId("question-history", index, answer.question),
+      question: answer.question,
+      context: answer.context,
+      answer: answer.answer,
+      priority: previous?.priority || null,
+      priorityExplanation: previous?.priorityExplanation || "",
+      impactAreas: previous?.impactAreas || [],
+      dependsOn: previous?.dependsOn || [],
+      resolved: true,
+      evidence: previous?.evidence || answer.evidence || [],
+      historyOnly: true,
+    });
+  }
 
   return {
     ...workspace,
-    analysis,
+    analysis: {
+      ...analysis,
+      extracted_requirements: extractedRequirements,
+    },
     reviewStatus: "draft",
     reviewChecklist: {
       requirements: false,

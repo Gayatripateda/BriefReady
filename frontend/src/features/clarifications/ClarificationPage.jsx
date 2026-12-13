@@ -2,6 +2,12 @@ import { Button } from "../../components/ui/Button.jsx";
 import { CopyButton } from "../../components/ui/CopyButton.jsx";
 import { Icon } from "../../components/ui/Icon.jsx";
 
+const LEGACY_PRIORITIES = {
+  "High priority": "High",
+  Important: "Medium",
+  "For planning": "Low",
+};
+
 function ClarificationQuestions({
   hasAnalysis,
   isLoading,
@@ -46,7 +52,10 @@ function ClarificationQuestions({
       </div>
       <div className="br-question-list">
         {questions.length ? (
-          questions.map((question, index) => (
+          questions.map((question, index) => {
+            const priority =
+              LEGACY_PRIORITIES[question.priority] || question.priority;
+            return (
             <article
               className={`br-question-card ${question.resolved ? "is-resolved" : ""}`}
               key={question.id}
@@ -55,18 +64,54 @@ function ClarificationQuestions({
                 {String(index + 1).padStart(2, "0")}
               </span>
               <div className="br-question-content">
-                {question.priority && (
+                {priority && (
                   <span
-                    className={`br-priority br-priority-${question.priority
+                    className={`br-priority br-priority-${priority
                       .toLowerCase()
                       .replaceAll(" ", "-")}`}
                   >
-                    {question.priority}
+                    {question.answer?.trim()
+                      ? "Answered"
+                      : `${priority} priority`}
                   </span>
                 )}
                 <h3>{question.question}</h3>
                 <p>{question.context}</p>
-                {hasAnalysis && (
+                {!question.answer?.trim() && question.priorityExplanation && (
+                  <p className="br-priority-explanation">
+                    {question.priorityExplanation}
+                  </p>
+                )}
+                {!question.answer?.trim() && question.impactAreas?.length > 0 && (
+                  <p className="br-impact-areas">
+                    Impact areas: {question.impactAreas.join(", ")}
+                  </p>
+                )}
+                {!question.answer?.trim() && question.dependsOn?.length > 0 && (
+                  <p className="br-question-dependencies">
+                    Depends on:{" "}
+                    {question.dependsOn
+                      .map(
+                        (id) =>
+                          questions.find((item) => item.id === id)?.question ||
+                          id,
+                      )
+                      .join("; ")}
+                  </p>
+                )}
+                {question.evidence?.length ? (
+                  <p className="br-evidence-link">
+                    Source evidence:{" "}
+                    {question.evidence
+                      .map((link) => `“${link.phrase}”`)
+                      .join(" / ")}
+                  </p>
+                ) : (
+                  <p className="br-evidence-link">
+                    No exact source evidence — this remains unanswered.
+                  </p>
+                )}
+                {hasAnalysis && !question.historyOnly && (
                   <label className="br-answer-field">
                     <span>Your answer or confirmed detail</span>
                     <textarea
@@ -79,6 +124,12 @@ function ClarificationQuestions({
                       value={question.answer || ""}
                     />
                   </label>
+                )}
+                {question.historyOnly && question.answer?.trim() && (
+                  <p className="br-answer-field br-recorded-answer">
+                    <span>Recorded client answer</span>
+                    {question.answer}
+                  </p>
                 )}
                 <div className="br-question-actions">
                   <Button
@@ -106,7 +157,8 @@ function ClarificationQuestions({
                 </div>
               </div>
             </article>
-          ))
+            );
+          })
         ) : (
           <p className="br-requirement-empty">
             No clarification questions were returned by the analysis.
@@ -166,6 +218,10 @@ function ClarificationPage({
             <p>
               Add client answers above, then send the original request and
               confirmed details back to the configured analysis API.
+            </p>
+            <p className="br-priority-explanation">
+              Priorities update as answers resolve dependencies. Reanalysis can
+              add follow-up questions based on the new details.
             </p>
           </div>
           {analysisState?.status === "loading" && (

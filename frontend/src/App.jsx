@@ -8,19 +8,35 @@ import HumanReviewPage from "./features/review/HumanReviewPage.jsx";
 import LandingPage from "./features/landing/LandingPage.jsx";
 import ProjectBriefPage from "./features/project-brief/ProjectBriefPage.jsx";
 import SavedBriefsPage from "./features/saved-briefs/SavedBriefsPage.jsx";
+import SharedBriefPage from "./features/saved-briefs/SharedBriefPage.jsx";
 import {
   getWorkspaceStorageError,
   readWorkspace,
   saveWorkspace,
 } from "./services/workspaceStorage.js";
 import {
+  markSavedBriefImported,
   readSavedBriefs,
   removeSavedBrief,
   saveBriefSnapshot,
 } from "./services/savedBriefsStorage.js";
 import { analyzeProjectRequest } from "./services/aiApi.js";
+import { clearAuthSession, readAuthSession, saveAuthSession } from "./services/authStorage.js";
+import {
+  createProject,
+  createShareLink,
+  deleteProject,
+  getCurrentAccount,
+  listProjects,
+  loginAccount,
+  logoutAccount,
+  registerAccount,
+  revokeShareLink,
+  updateProject,
+} from "./services/projectsApi.js";
 import { mapAnalysisToWorkspace } from "./services/analysisMapping.js";
 import { normalizeClarificationAnswers } from "./services/clarificationAnswers.js";
+import { reassessClarificationPriorities } from "./services/clarificationPrioritization.js";
 
 const THEME_STORAGE_KEY = "briefready-theme";
 const THEME_STORAGE_ERROR_NAMES = ["SecurityError", "QuotaExceededError"];
@@ -67,8 +83,16 @@ function saveTheme(theme) {
 function App() {
   const [restoredWorkspace] = useState(readWorkspace);
   const [restoredSavedBriefs] = useState(readSavedBriefs);
+  const [restoredAuth] = useState(readAuthSession);
   const [workspace, setWorkspace] = useState(restoredWorkspace.workspace);
-  const [savedBriefs, setSavedBriefs] = useState(restoredSavedBriefs.briefs);
+  const [localSavedBriefs, setLocalSavedBriefs] = useState(
+    restoredSavedBriefs.briefs,
+  );
+  const [accountProjects, setAccountProjects] = useState([]);
+  const [accountProjectsLoaded, setAccountProjectsLoaded] = useState(false);
+  const [authSession, setAuthSession] = useState(restoredAuth.session);
+  const [authBusy, setAuthBusy] = useState(Boolean(restoredAuth.session));
+  const [authError, setAuthError] = useState(restoredAuth.error);
   const [activeView, setActiveView] = useState("home");
   const [theme, setTheme] = useState(getSavedTheme);
   const [notice, setNotice] = useState("");
@@ -85,10 +109,71 @@ function App() {
   const workspaceRef = useRef(restoredWorkspace.workspace);
   const noticeTimeout = useRef(null);
   const analysisRunId = useRef(0);
+  const savedBriefs = [
+    ...accountProjects.map((project) => ({ ...project, source: "account" })),
+    ...localSavedBriefs.map((brief) => ({ ...brief, source: "device" })),
+  ];
 
   useEffect(() => {
     saveTheme(theme);
   }, [theme]);
+
+  useEffect(() => {
+    if (!restoredAuth.session) {
+      return undefined;
+    }
+
+    let active = true;
+    const token = restoredAuth.session.accessToken;
+    Promise.resolve()
+      .then(async () => {
+        const account = await getCurrentAccount(token);
+        const projects = await listProjects(token);
+        if (active) {
+          setAuthSession({ ...restoredAuth.session, user: account });
+          setAccountProjects(projects);
+          setAccountProjectsLoaded(true);
+          setAuthError("");
+        }
+      })
+      .catch((error) => {
+        if (!active) {
+          return;
+        }
+        if (error.status === 401) {
+          try {
+            clearAuthSession();
+          } catch (clearError) {
+            setAuthError(
+              clearError instanceof Error
+                ? clearError.message
+                : "The expired account session could not be cleared.",
+            );
+            setAuthSession(null);
+            return;
+          }
+          setAuthSession(null);
+          setAccountProjects([]);
+          setAccountProjectsLoaded(false);
+          setAuthError("Your saved session expired. Please sign in again.");
+        } else {
+          setAuthError(
+            error instanceof Error
+              ? error.message
+              : "Account projects could not be loaded.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setAuthBusy(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [restoredAuth.session]);
 
   useEffect(
     () => () => {
@@ -104,6 +189,10 @@ function App() {
   }
 
   function persistWorkspace(nextWorkspace) {
+    if (authSession) {
+      return true;
+    }
+
     try {
       saveWorkspace(nextWorkspace);
       setStorageError("");
@@ -229,6 +318,91 @@ function App() {
     await runAnalysis(requestWithClarifications, "reanalyze");
   }
 
+  async function handleAuthenticate({ email, password, mode }) {
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      const session =
+        mode === "register"
+          ? await registerAccount(email, password)
+          : await loginAccount(email, password);
+      saveAuthSession(session);
+      setAuthSession(session);
+      const projects = await listProjects(session.accessToken);
+      setAccountProjects(projects);
+      setAccountProjectsLoaded(true);
+      setStorageError("");
+      showNotice("Signed in. Your account projects are ready.");
+    } catch (error) {
+      setAuthError(
+        error instanceof Error ? error.message : "The account request failed.",
+      );
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function handleLogout() {
+    if (!authSession) {
+      return;
+    }
+
+    let logoutError = "";
+    try {
+      await logoutAccount(authSession.accessToken);
+    } catch (error) {
+      logoutError =
+        error instanceof Error
+          ? `Signed out here, but the server session could not be revoked: ${error.message}`
+          : "Signed out here, but the server session could not be revoked.";
+    }
+
+    try {
+      clearAuthSession();
+    } catch (error) {
+      logoutError = error instanceof Error ? error.message : "Local sign-out failed.";
+    }
+    const restored = readWorkspace();
+    workspaceRef.current = restored.workspace;
+    setWorkspace(restored.workspace);
+    setStorageError(restored.error);
+    setStorageWarning(restored.warning);
+    setAnalysisState({
+      status: restored.workspace.analysis ? "success" : "idle",
+      message: "",
+    });
+    setAuthSession(null);
+    setAccountProjects([]);
+    setAccountProjectsLoaded(false);
+    setActiveView("home");
+    setAuthError(logoutError);
+  }
+
+  async function saveAccountProject(projectWorkspace) {
+    if (!authSession) {
+      throw new Error("Sign in before saving a project to your account.");
+    }
+    if (authBusy) {
+      throw new Error("Wait for your account projects to finish loading.");
+    }
+    if (!accountProjectsLoaded) {
+      throw new Error("Account projects are unavailable until they finish loading.");
+    }
+
+    const projectId = projectWorkspace.savedBriefId;
+    const existsOnAccount = accountProjects.some(
+      (project) => project.id === projectId,
+    );
+    const project = existsOnAccount
+      ? await updateProject(authSession.accessToken, projectId, projectWorkspace)
+      : await createProject(authSession.accessToken, projectWorkspace);
+    setAccountProjects((current) => [
+      project,
+      ...current.filter((item) => item.id !== project.id),
+    ]);
+    return project;
+  }
+
   function handleLoadSampleRequest() {
     analysisRunId.current += 1;
     updateWorkspace({
@@ -260,16 +434,44 @@ function App() {
     setAnalysisState({ status: "idle" });
   }
 
-  function handleSaveWorkspace() {
+  async function handleSaveWorkspace() {
+    if (authSession) {
+      try {
+        const project = await saveAccountProject(workspaceRef.current);
+        updateWorkspace({ savedBriefId: project.id });
+        setStorageError("");
+        showNotice("Project saved to your account.");
+      } catch (error) {
+        setStorageError(
+          error instanceof Error ? error.message : "The project could not be saved.",
+        );
+      }
+      return;
+    }
+
     if (persistWorkspace(workspaceRef.current)) {
       showNotice("Workspace saved in this browser.");
     }
   }
 
-  function handleSaveBrief() {
+  async function handleSaveBrief() {
+    if (authSession) {
+      try {
+        const project = await saveAccountProject(workspaceRef.current);
+        updateWorkspace({ savedBriefId: project.id });
+        setStorageError("");
+        showNotice("Project saved to your account.");
+      } catch (error) {
+        setStorageError(
+          error instanceof Error ? error.message : "The project could not be saved.",
+        );
+      }
+      return;
+    }
+
     try {
       const result = saveBriefSnapshot(workspaceRef.current);
-      setSavedBriefs(result.briefs);
+      setLocalSavedBriefs(result.briefs);
       updateWorkspace({ savedBriefId: result.id });
       showNotice("Brief saved in this browser.");
     } catch (error) {
@@ -279,12 +481,20 @@ function App() {
     }
   }
 
-  function handleDeleteSavedBrief(id) {
+  async function handleDeleteSavedBrief(savedBrief) {
     try {
-      setSavedBriefs(removeSavedBrief(id));
-      if (workspaceRef.current.savedBriefId === id) {
+      if (savedBrief.source === "account") {
+        await deleteProject(authSession.accessToken, savedBrief.id);
+        setAccountProjects((current) =>
+          current.filter((project) => project.id !== savedBrief.id),
+        );
+      } else {
+        setLocalSavedBriefs(removeSavedBrief(savedBrief.id));
+      }
+      if (workspaceRef.current.savedBriefId === savedBrief.id) {
         updateWorkspace({ savedBriefId: "" });
       }
+      setStorageError("");
       showNotice("Saved brief removed.");
     } catch (error) {
       setStorageError(
@@ -300,6 +510,53 @@ function App() {
       message: "",
     });
     setActiveView("brief");
+  }
+
+  async function handleImportLocalBrief(savedBrief) {
+    if (!authSession) {
+      return;
+    }
+    try {
+      const project = await createProject(authSession.accessToken, {
+        ...savedBrief.workspace,
+        savedBriefId: "",
+      });
+      setAccountProjects((current) => [project, ...current]);
+      setLocalSavedBriefs(
+        markSavedBriefImported(savedBrief.id, project.id),
+      );
+      setStorageError("");
+      showNotice("A copy of this brief was added to your account.");
+    } catch (error) {
+      setStorageError(
+        error instanceof Error ? error.message : "The local brief could not be imported.",
+      );
+    }
+  }
+
+  async function handleShareProject(projectId) {
+    if (!authSession) {
+      throw new Error("Sign in before sharing a project.");
+    }
+    const result = await createShareLink(authSession.accessToken, projectId);
+    setAccountProjects((current) =>
+      current.map((project) =>
+        project.id === projectId ? { ...project, shareEnabled: true } : project,
+      ),
+    );
+    return `${window.location.origin}/share/${result.share_token}`;
+  }
+
+  async function handleRevokeProjectShare(projectId) {
+    if (!authSession) {
+      throw new Error("Sign in before revoking a share link.");
+    }
+    await revokeShareLink(authSession.accessToken, projectId);
+    setAccountProjects((current) =>
+      current.map((project) =>
+        project.id === projectId ? { ...project, shareEnabled: false } : project,
+      ),
+    );
   }
 
   function handleQuestionAnswerChange(id, answer) {
@@ -322,13 +579,15 @@ function App() {
         question: question.question,
         context: question.context,
         answer,
+        evidence: Array.isArray(question.evidence) ? question.evidence : [],
       });
     }
 
+    const updatedQuestions = workspaceRef.current.questions.map((item) =>
+      item.id === id ? { ...item, answer } : item,
+    );
     updateWorkspace({
-      questions: workspaceRef.current.questions.map((question) =>
-        question.id === id ? { ...question, answer } : question,
-      ),
+      questions: reassessClarificationPriorities(updatedQuestions),
       clarificationAnswers,
       reviewStatus: "draft",
       reviewChecklist: emptyReviewChecklist(),
@@ -347,7 +606,7 @@ function App() {
     });
   }
 
-  function handleConfirmBrief() {
+  async function handleConfirmBrief() {
     const checklist = workspaceRef.current.reviewChecklist;
     if (
       !workspaceRef.current.analysis ||
@@ -362,9 +621,15 @@ function App() {
       confirmedAt: new Date().toISOString(),
     };
     try {
-      const result = saveBriefSnapshot(confirmedWorkspace);
-      setSavedBriefs(result.briefs);
-      updateWorkspace({ ...confirmedWorkspace, savedBriefId: result.id });
+      if (authSession) {
+        const project = await saveAccountProject(confirmedWorkspace);
+        updateWorkspace({ ...confirmedWorkspace, savedBriefId: project.id });
+      } else {
+        const result = saveBriefSnapshot(confirmedWorkspace);
+        setLocalSavedBriefs(result.briefs);
+        updateWorkspace({ ...confirmedWorkspace, savedBriefId: result.id });
+      }
+      setStorageError("");
     } catch (error) {
       setStorageError(
         error instanceof Error
@@ -374,7 +639,11 @@ function App() {
       return;
     }
     setActiveView("confirmed");
-    showNotice("Brief confirmed and saved in this browser.");
+    showNotice(
+      authSession
+        ? "Brief confirmed and saved to your account."
+        : "Brief confirmed and saved in this browser.",
+    );
   }
 
   function handleEditConfirmedBrief() {
@@ -401,7 +670,11 @@ function App() {
     updateWorkspace({
       questions: workspaceRef.current.questions.map((question) =>
         question.id === id
-          ? { ...question, resolved: !question.resolved }
+          ? {
+              ...question,
+              resolved: !question.resolved,
+              historyOnly: false,
+            }
           : question,
       ),
       reviewStatus: "draft",
@@ -410,9 +683,17 @@ function App() {
     });
   }
 
+  const sharedRoute = /^\/share\/([A-Za-z0-9_-]+)\/?$/.exec(
+    window.location.pathname,
+  );
+  if (sharedRoute) {
+    return <SharedBriefPage shareToken={sharedRoute[1]} />;
+  }
+
   return (
     <div className="app-root" data-theme={theme}>
       <AppShell
+        accountEmail={authSession?.user.email || ""}
         activeView={activeView}
         projectName={workspace.brief.projectName}
         onNavigate={setActiveView}
@@ -472,6 +753,11 @@ function App() {
               onBriefChange={handleBriefChange}
               onSave={handleSaveWorkspace}
               onSaveBrief={handleSaveBrief}
+              saveHint={
+                authSession
+                  ? "Save changes to sync this project."
+                  : "Edits auto-save in this browser"
+              }
               onToggleDeliverable={handleToggleDeliverable}
             />
           )}
@@ -509,9 +795,17 @@ function App() {
           )}
           {activeView === "saved" && (
             <SavedBriefsPage
+              account={authSession?.user || null}
+              authBusy={authBusy}
+              authError={authError}
               briefs={savedBriefs}
+              onAuthenticate={handleAuthenticate}
               onDelete={handleDeleteSavedBrief}
               onEdit={handleOpenSavedBrief}
+              onImportLocalBrief={handleImportLocalBrief}
+              onLogout={handleLogout}
+              onRevokeShare={handleRevokeProjectShare}
+              onShare={handleShareProject}
               onStartAnalysis={() => setActiveView("analysis")}
             />
           )}

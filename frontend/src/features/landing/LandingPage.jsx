@@ -3,11 +3,14 @@ import { Icon } from "../../components/ui/Icon.jsx";
 
 function LandingPage({ onNavigate, savedBriefCount, workspace }) {
   const hasAnalysis = Boolean(workspace.analysis);
+  const hasActiveQuestions = workspace.questions.some(
+    (question) => !question.historyOnly,
+  );
   const continueView = !hasAnalysis
     ? "analysis"
     : workspace.reviewStatus === "confirmed"
       ? "confirmed"
-      : workspace.questions.length
+      : hasActiveQuestions
         ? "questions"
         : "review";
   const continueLabel =
@@ -63,7 +66,7 @@ function LandingPage({ onNavigate, savedBriefCount, workspace }) {
             {workspace.reviewStatus === "confirmed"
               ? "The latest analysis and client answers are saved in your confirmed brief."
               : hasAnalysis
-                ? workspace.questions.length
+                ? hasActiveQuestions
                   ? "Backend analysis is saved. Continue with client clarifications."
                   : "Analysis is saved with no outstanding questions. Continue to human review."
                 : "This browser has a request draft. No AI analysis is shown until the backend returns one."}

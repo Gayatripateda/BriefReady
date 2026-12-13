@@ -1,7 +1,22 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.jsx";
 import { analyzeProjectRequest } from "./services/aiApi.js";
+import {
+  createProject,
+  listProjects,
+  loginAccount,
+  registerAccount,
+  updateProject,
+} from "./services/projectsApi.js";
+import { readSavedBriefs, saveBriefSnapshot } from "./services/savedBriefsStorage.js";
 import { analysisFixture } from "./test/analysisFixture.js";
 
 vi.mock("./services/aiApi.js", async (importOriginal) => {
@@ -11,6 +26,20 @@ vi.mock("./services/aiApi.js", async (importOriginal) => {
     analyzeProjectRequest: vi.fn(),
   };
 });
+
+vi.mock("./services/projectsApi.js", () => ({
+  createProject: vi.fn(),
+  createShareLink: vi.fn(),
+  deleteProject: vi.fn(),
+  getCurrentAccount: vi.fn(),
+  getSharedBrief: vi.fn(),
+  listProjects: vi.fn(),
+  loginAccount: vi.fn(),
+  logoutAccount: vi.fn(),
+  registerAccount: vi.fn(),
+  revokeShareLink: vi.fn(),
+  updateProject: vi.fn(),
+}));
 
 function createDeferred() {
   let resolve;
@@ -34,6 +63,11 @@ describe("BriefReady analysis workflow", () => {
   beforeEach(() => {
     window.localStorage.clear();
     analyzeProjectRequest.mockReset();
+    createProject.mockReset();
+    listProjects.mockReset();
+    loginAccount.mockReset();
+    registerAccount.mockReset();
+    updateProject.mockReset();
   });
 
   it("shows loading, renders mocked analysis sections, brief, and clarification question", async () => {
@@ -94,6 +128,192 @@ describe("BriefReady analysis workflow", () => {
     expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy brief" })).toBeTruthy();
     expect(screen.getByText("Draft")).toBeTruthy();
+  });
+
+  it("saves account projects through the API without caching them in local workspace storage", async () => {
+    loginAccount.mockResolvedValue({
+      accessToken: "fixture-account-token",
+      user: { id: "fixture-user", email: "owner@example.test" },
+    });
+    listProjects.mockResolvedValue([]);
+    createProject.mockImplementation(async (token, savedWorkspace) => ({
+      id: "fixture-server-project",
+      title: savedWorkspace.brief.projectName,
+      createdAt: "2026-12-10T10:00:00.000Z",
+      updatedAt: "2026-12-10T10:00:00.000Z",
+      shareEnabled: false,
+      workspace: { ...savedWorkspace, savedBriefId: "fixture-server-project" },
+    }));
+    updateProject.mockImplementation(async (token, id, savedWorkspace) => ({
+      id,
+      title: savedWorkspace.brief.projectName,
+      createdAt: "2026-12-10T10:00:00.000Z",
+      updatedAt: "2026-12-11T10:00:00.000Z",
+      shareEnabled: false,
+      workspace: { ...savedWorkspace, savedBriefId: id },
+    }));
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Saved briefs" }));
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "owner@example.test" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "fixture-account-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(
+      await screen.findByRole("heading", { name: "owner@example.test" }),
+    ).toBeTruthy();
+    expect(listProjects).toHaveBeenCalledWith("fixture-account-token");
+
+    fireEvent.click(screen.getByRole("button", { name: "Project brief" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to saved briefs" }));
+    await waitFor(() => {
+      expect(createProject).toHaveBeenCalledWith(
+        "fixture-account-token",
+        expect.objectContaining({ requestText: expect.any(String) }),
+      );
+    });
+    fireEvent.change(screen.getByLabelText(/Project objective/), {
+      target: { value: "Fixture account edit." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => {
+      expect(updateProject).toHaveBeenCalledWith(
+        "fixture-account-token",
+        "fixture-server-project",
+        expect.objectContaining({
+          brief: expect.objectContaining({
+            objective: "Fixture account edit.",
+          }),
+        }),
+      );
+    });
+    expect(
+      window.localStorage.getItem("briefready-workspace-v1"),
+    ).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Saved briefs" }));
+    expect(
+      await screen.findByRole("heading", { name: "Lumen Yoga Studio website" }),
+    ).toBeTruthy();
+  });
+
+  it("imports a local legacy brief while preserving its evidence and impact history", async () => {
+    saveBriefSnapshot({
+      requestText: "Fixture: original client request.",
+      brief: {
+        projectName: "Fixture local learning project",
+        client: "",
+        objective: "Fixture: keep this objective.",
+        audience: "",
+        scope: "",
+        experience: "",
+        timeline: "",
+        openItems: "",
+      },
+      deliverables: [
+        { id: "fixture-deliverable", text: "Fixture viewer", checked: true },
+      ],
+      questions: [
+        {
+          id: "fixture-priority-question",
+          question: "Fixture: how should access work?",
+          context: "Fixture: access is unclear.",
+          answer: "Fixture: enrolled students only.",
+          priority: "High",
+          priorityExplanation: "Fixture: access changes implementation.",
+          impactAreas: ["scope", "implementation"],
+          dependsOn: ["fixture-prerequisite"],
+          resolved: true,
+          historyOnly: false,
+          evidence: [
+            { phrase: "Fixture: original client request.", start: 0, end: 33 },
+          ],
+        },
+      ],
+      clarificationAnswers: [
+        {
+          question: "Fixture: how should access work?",
+          context: "Fixture: access is unclear.",
+          answer: "Fixture: enrolled students only.",
+          evidence: [
+            { phrase: "Fixture: original client request.", start: 0, end: 33 },
+          ],
+        },
+      ],
+      analysis: analysisFixture,
+      savedBriefId: "",
+      reviewStatus: "draft",
+      reviewChecklist: {
+        requirements: true,
+        brief: true,
+        deliverables: false,
+        questions: true,
+      },
+      confirmedAt: null,
+    });
+    loginAccount.mockResolvedValue({
+      accessToken: "fixture-account-token",
+      user: { id: "fixture-user", email: "owner@example.test" },
+    });
+    listProjects.mockResolvedValue([]);
+    createProject.mockImplementation(async (token, savedWorkspace) => ({
+      id: "fixture-imported-project",
+      title: savedWorkspace.brief.projectName,
+      createdAt: "2026-12-10T10:00:00.000Z",
+      updatedAt: "2026-12-10T10:00:00.000Z",
+      shareEnabled: false,
+      workspace: {
+        ...savedWorkspace,
+        savedBriefId: "fixture-imported-project",
+      },
+    }));
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Saved briefs" }));
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "owner@example.test" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "fixture-account-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(
+      await screen.findByRole("heading", { name: "owner@example.test" }),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add to account" }));
+    await waitFor(() => {
+      expect(createProject).toHaveBeenCalledWith(
+        "fixture-account-token",
+        expect.objectContaining({
+          requestText: "Fixture: original client request.",
+          analysis: analysisFixture,
+        }),
+      );
+    });
+    expect(readSavedBriefs().briefs[0].importedProjectId).toBe(
+      "fixture-imported-project",
+    );
+    expect(createProject.mock.calls[0][1].questions[0]).toMatchObject({
+      priority: "High",
+      priorityExplanation: "Fixture: access changes implementation.",
+      dependsOn: ["fixture-prerequisite"],
+      evidence: [
+        { phrase: "Fixture: original client request.", start: 0, end: 33 },
+      ],
+    });
+    expect(createProject.mock.calls[0][1].clarificationAnswers[0]).toMatchObject({
+      answer: "Fixture: enrolled students only.",
+      evidence: [
+        { phrase: "Fixture: original client request.", start: 0, end: 33 },
+      ],
+    });
+    expect(
+      await screen.findByText("Imported to account"),
+    ).toBeTruthy();
   });
 
   it("shows an API error without displaying analysis results", async () => {

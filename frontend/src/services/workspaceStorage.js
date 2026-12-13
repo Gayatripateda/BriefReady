@@ -73,6 +73,26 @@ function normalizeWorkspace(savedWorkspace) {
       answer: typeof question.answer === "string" ? question.answer : "",
       priority: question.priority,
       resolved: question.resolved,
+      ...(typeof question.priorityExplanation === "string"
+        ? { priorityExplanation: question.priorityExplanation }
+        : {}),
+      ...(Array.isArray(question.impactAreas)
+        ? { impactAreas: question.impactAreas }
+        : {}),
+      ...(Array.isArray(question.dependsOn)
+        ? { dependsOn: question.dependsOn }
+        : {}),
+      ...(question.historyOnly === true ? { historyOnly: true } : {}),
+      ...(Array.isArray(question.evidence)
+        ? {
+            evidence: question.evidence.filter(
+              (item) =>
+                item &&
+                typeof item === "object" &&
+                typeof item.phrase === "string",
+            ),
+          }
+        : {}),
     }));
 
   return {

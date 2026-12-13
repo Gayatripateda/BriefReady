@@ -3,7 +3,7 @@ import { CopyButton } from "../../components/ui/CopyButton.jsx";
 import { Icon } from "../../components/ui/Icon.jsx";
 
 const briefFields = [
-  { id: "projectName", label: "Project name" },
+  { id: "projectName", label: "Project name", maxLength: 500 },
   { id: "client", label: "Client" },
   {
     id: "objective",
@@ -38,7 +38,7 @@ const briefFields = [
   },
 ];
 
-function EditableBrief({ brief, onChange, onSave, onSaveBrief }) {
+function EditableBrief({ brief, onChange, onSave, onSaveBrief, saveHint }) {
   const briefText = briefFields
     .map((field) => `${field.label}\n${brief[field.id]}`)
     .join("\n\n");
@@ -67,6 +67,7 @@ function EditableBrief({ brief, onChange, onSave, onSaveBrief }) {
             {field.multiline ? (
               <textarea
                 id={`brief-${field.id}`}
+                maxLength={field.maxLength || 4000}
                 onChange={(event) => onChange(field.id, event.target.value)}
                 rows={field.id === "scope" || field.id === "openItems" ? 3 : 2}
                 value={brief[field.id]}
@@ -74,6 +75,7 @@ function EditableBrief({ brief, onChange, onSave, onSaveBrief }) {
             ) : (
               <input
                 id={`brief-${field.id}`}
+                maxLength={field.maxLength || 4000}
                 onChange={(event) => onChange(field.id, event.target.value)}
                 value={brief[field.id]}
               />
@@ -84,7 +86,7 @@ function EditableBrief({ brief, onChange, onSave, onSaveBrief }) {
       <div className="br-panel-footer">
         <span className="br-save-hint">
           <Icon name="check" size={15} />
-          Edits auto-save in this browser
+          {saveHint}
         </span>
         <Button className="br-primary-button" onClick={onSave}>
           Save changes
@@ -175,6 +177,7 @@ function ProjectBriefPage({
   onBriefChange,
   onSave,
   onSaveBrief,
+  saveHint = "Edits auto-save in this browser",
   onToggleDeliverable,
 }) {
   return (
@@ -208,6 +211,7 @@ function ProjectBriefPage({
           onChange={onBriefChange}
           onSave={onSave}
           onSaveBrief={onSaveBrief}
+          saveHint={saveHint}
         />
         <DeliverablesChecklist
           deliverables={deliverables}

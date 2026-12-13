@@ -23,6 +23,34 @@ function isTextList(value, maxLength) {
   );
 }
 
+function isEvidence(value) {
+  return (
+    isAnalysisText(value?.phrase) &&
+    (value.start === null ||
+      value.start === undefined ||
+      (Number.isInteger(value.start) && value.start >= 0)) &&
+    (value.end === null ||
+      value.end === undefined ||
+      (Number.isInteger(value.end) &&
+        value.end >= (value.start ?? 0)))
+  );
+}
+
+function isExtractedRequirement(value) {
+  return (
+    value &&
+    typeof value === "object" &&
+    (value.id === null ||
+      value.id === undefined ||
+      typeof value.id === "string") &&
+    isAnalysisText(value.text) &&
+    ["stated", "unclear", "to_be_confirmed"].includes(value.kind) &&
+    Array.isArray(value.evidence) &&
+    value.evidence.length <= 10 &&
+    value.evidence.every(isEvidence)
+  );
+}
+
 export function isAnalysisResponse(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return false;
@@ -41,8 +69,29 @@ export function isAnalysisResponse(value) {
         item &&
         typeof item === "object" &&
         isAnalysisText(item.question) &&
-        isAnalysisText(item.reason),
+        isAnalysisText(item.reason) &&
+        (item.id === undefined || typeof item.id === "string") &&
+        (item.priority === undefined ||
+          ["High", "Medium", "Low"].includes(item.priority)) &&
+        (item.priority_explanation === undefined ||
+          isAnalysisText(item.priority_explanation)) &&
+        (item.impact_areas === undefined ||
+          (Array.isArray(item.impact_areas) &&
+            item.impact_areas.every((area) =>
+              ["scope", "cost", "timeline", "implementation"].includes(area),
+            ))) &&
+        (item.depends_on === undefined ||
+          (Array.isArray(item.depends_on) &&
+            item.depends_on.every((id) => typeof id === "string"))) &&
+        (item.evidence === undefined ||
+          (Array.isArray(item.evidence) &&
+            item.evidence.length <= 10 &&
+            item.evidence.every(isEvidence))),
     ) &&
+    (value.extracted_requirements === undefined ||
+      (Array.isArray(value.extracted_requirements) &&
+        value.extracted_requirements.length <= 30 &&
+        value.extracted_requirements.every(isExtractedRequirement))) &&
     brief &&
     typeof brief === "object" &&
     !Array.isArray(brief) &&
@@ -54,7 +103,7 @@ export function isAnalysisResponse(value) {
   );
 }
 
-function getApiBaseUrl() {
+export function getApiBaseUrl() {
   const configuredUrl = import.meta.env.VITE_API_BASE_URL?.trim();
   if (configuredUrl) {
     let apiUrl;

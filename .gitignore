@@ -8,6 +8,8 @@ venv/
 !.env.example
 .pytest_cache/
 .coverage
+/backend/data/
+*.sqlite3
 
 # Node.js
 node_modules/

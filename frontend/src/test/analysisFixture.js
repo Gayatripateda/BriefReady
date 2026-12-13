@@ -17,6 +17,27 @@ export const analysisFixture = {
     {
       question: "Fixture: when should the bookstore website launch?",
       reason: "Fixture: the request does not include a launch date.",
+      evidence: [
+        {
+          phrase: "Fixture: create a bookstore website.",
+          start: 0,
+          end: 38,
+        },
+      ],
+    },
+  ],
+  extracted_requirements: [
+    {
+      id: "req-stated-fixture1",
+      text: "Fixture: the client requests a compact bookstore website.",
+      kind: "stated",
+      evidence: [
+        {
+          phrase: "Fixture: create a bookstore website.",
+          start: 0,
+          end: 38,
+        },
+      ],
     },
   ],
 };

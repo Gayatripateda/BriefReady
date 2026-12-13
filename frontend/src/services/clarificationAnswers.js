@@ -21,6 +21,7 @@ export function normalizeClarificationAnswers(answers, questions = []) {
           question: question?.question,
           context: question?.context,
           answer: question?.answer,
+          evidence: question?.evidence,
         }))
       : []),
   ];
@@ -31,11 +32,20 @@ export function normalizeClarificationAnswers(answers, questions = []) {
     }
 
     const key = JSON.stringify([candidate.question, candidate.context]);
-    normalized.set(key, {
+    const normalizedAnswer = {
       question: candidate.question,
       context: candidate.context,
       answer: candidate.answer,
-    });
+    };
+    if (Array.isArray(candidate.evidence) && candidate.evidence.length > 0) {
+      normalizedAnswer.evidence = candidate.evidence.filter(
+        (link) =>
+          isRecord(link) &&
+          typeof link.phrase === "string" &&
+          link.phrase.trim(),
+      );
+    }
+    normalized.set(key, normalizedAnswer);
   }
 
   return [...normalized.values()];

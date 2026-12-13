@@ -7,7 +7,9 @@ BriefReady helps freelancers and small development teams turn informal client re
 - Submit a client request for structured analysis: **Stated**, **Unclear**, and **To be confirmed**.
 - Review the returned project brief, deliverables, and clarification questions.
 - Edit brief fields, mark checklist items and questions, and copy useful content.
-- Persist the request and workspace edits in the current browser using local storage.
+- Save projects to an account for retrieval across browsers, or keep guest drafts in browser storage.
+- Edit and delete account projects, import guest briefs, and download briefs as Markdown.
+- Create revocable read-only share links for a brief and its deliverables.
 - Load an example request to preview the workflow. Loading it does not run or invent an analysis.
 - Switch themes and use the responsive desktop/mobile navigation.
 
@@ -17,22 +19,25 @@ Analysis requires a configured backend and Gemini API key. The frontend does not
 
 ```text
 frontend/  React single-page application (Vite)
-    └── POST /api/analyze ──> backend/ FastAPI
-                                  └── Gemini generateContent API
+    ├── POST /api/analyze ─────> backend/ FastAPI ──> Gemini generateContent API
+    └── /api/auth and /api/projects ─> SQLite account and project storage
 ```
 
 - `frontend/src/features/` contains the analysis, project brief, and clarification views.
-- `frontend/src/services/` contains the API client, response mapping, and browser persistence.
-- `backend/app/api/` contains the analysis and existing chat routes.
+- `frontend/src/services/` contains the API client, response mapping, and guest browser persistence.
+- `backend/app/api/` contains analysis, chat, authentication, and project routes.
+- `backend/app/storage.py` stores account credentials, sessions, projects, and share-token hashes in SQLite.
 - `backend/app/services/` validates structured analysis and calls the configured Gemini provider.
 - `backend/tests/` contains Python unit tests for the routes, analysis service, provider, and rate limiter.
 
-The browser stores workspace state locally; the backend does not save projects or user accounts.
+Account projects are stored server-side. The current workspace and guest briefs remain in browser storage until explicitly saved or imported into an account.
 
 ## Technology stack
 
 - **Frontend:** React, JavaScript, Vite, CSS
 - **Backend:** Python, FastAPI, Pydantic
+- **Project storage:** SQLite (Python standard library)
+- **Authentication:** Email/password accounts, PBKDF2 password hashes, revocable bearer sessions
 - **AI provider:** Gemini API, called only from the backend
 - **Frontend tooling and tests:** ESLint, Vitest, React Testing Library, jsdom, npm
 - **Backend tests:** Python `unittest`
@@ -78,6 +83,8 @@ Edit `backend/.env` and set `GEMINI_API_KEY` to a key held privately on the back
    Keep the real key only in this ignored local file. Do not put it in source code, `frontend/.env.local`, a `VITE_` variable, shell commands, screenshots, chat messages, or commits. The backend reads the key when it starts; restart it after changing the file.
 
 The browser sends analysis requests only to the backend. The backend adds the key in its HTTPS request to Gemini; it never returns the key to the frontend. `frontend/.env.local` should contain only `VITE_API_BASE_URL`.
+
+The backend creates `backend/data/briefready.sqlite3` for account and project data by default. Set the non-secret `BRIEFREADY_DB_PATH` environment variable to use another SQLite file. The database stores password hashes and hashed session/share tokens; project content is stored as SQLite data and should be protected with appropriate host-level disk access and encryption.
 
 The backend uses Google's documented `v1beta/models/{model}:generateContent` endpoint with JSON response mode, then validates the returned analysis itself. The model and request format match the current [model](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite), [GenerateContent](https://ai.google.dev/api/generate-content/generate-content), and [structured output](https://ai.google.dev/gemini-api/docs/structured-output) documentation. This documentation check is not a live Gemini test; live access still depends on a valid key and project permissions.
 
@@ -207,6 +214,10 @@ This is an example of the response shape, not output from a live analysis. Proje
 ### Existing endpoints
 
 - `POST /api/ai/chat` accepts `{"prompt": "..."}` and returns `{"reply": "..."}`. It remains available for existing clients; the current main workspace UI is focused on structured analysis.
+- `POST /api/auth/register` creates an account (email and password of at least 12 characters) and returns a bearer session.
+- `POST /api/auth/login`, `GET /api/auth/me`, and `POST /api/auth/logout` manage and revoke sessions.
+- Authenticated `GET` and `POST /api/projects`, and `GET`, `PUT`, and `DELETE /api/projects/{id}`, list, create, retrieve, update, and delete projects owned by the signed-in account.
+- Authenticated `POST` and `DELETE /api/projects/{id}/share` create or revoke a public read-only share link. `GET /api/shared/{token}` returns only the brief fields and deliverables; anyone with the link can view them.
 - `GET /` returns backend service status.
 - `GET /health` returns `{"status": "healthy"}`.
 
@@ -214,7 +225,11 @@ This is an example of the response shape, not output from a live analysis. Proje
 
 - Gemini analysis cannot run without a valid backend `GEMINI_API_KEY`; live Gemini behavior depends on provider access and model availability.
 - Analysis is schema-validated and prompted not to invent requirements, but generated content should still be reviewed by a person.
-- Workspace persistence is local to one browser and is not synchronized or backed up on a server.
+- Guest workspaces remain local to one browser. Account projects are synchronized through the API, but the default SQLite file has no backup or replication.
+- The default SQLite file is stored on the service filesystem. The current Render configuration does not provision durable storage; on that deployment, projects may be lost when the service is replaced or its filesystem is cleared. Configure a persistent disk or managed database separately before relying on hosted cross-device persistence. Deployment settings were not changed for this feature.
+- Account signup has no email verification or password-recovery flow. Passwords require at least 12 characters; sessions expire after 30 days and are revocable at logout.
+- The browser stores bearer sessions in local storage, which is accessible to scripts running on the same origin. Use HTTPS and maintain strong XSS protections; this is not a substitute for a hardened production identity provider.
+- Share links are bearer capabilities without an expiry; anyone holding one can view the curated brief until the owner revokes or replaces it. Original request text, analysis/evidence, clarification answers, and review history are not included in the public view.
 - Rate limiting is in-memory and per backend process; it resets on restart and is not shared across multiple workers.
 - CORS allows Vite development origins on loopback ports 5170–5179 by default. Set `CORS_ORIGINS` to an exact allowlist before serving the frontend from another origin.
 - Frontend tests run in jsdom; there is no automated real-browser end-to-end suite.

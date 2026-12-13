@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  markSavedBriefImported,
   readSavedBriefs,
   removeSavedBrief,
   saveBriefSnapshot,
@@ -74,6 +75,18 @@ describe("saved briefs browser storage", () => {
     );
   });
 
+  it("records that a guest brief was imported without removing its local copy", () => {
+    const saved = saveBriefSnapshot(createDraftWorkspace());
+
+    const updated = markSavedBriefImported(saved.id, "account-project-id");
+
+    expect(updated).toHaveLength(1);
+    expect(updated[0].importedProjectId).toBe("account-project-id");
+    expect(readSavedBriefs().briefs[0].workspace.brief.projectName).toBe(
+      "Local draft",
+    );
+  });
+
   it("restores client answers from older saved brief question data", () => {
     const workspace = createDraftWorkspace();
     workspace.questions = [
@@ -109,5 +122,87 @@ describe("saved briefs browser storage", () => {
         answer: "In September.",
       },
     ]);
+  });
+
+  it("normalizes legacy workspace fields while retaining requirement evidence and priorities", () => {
+    const workspace = createDraftWorkspace();
+    workspace.analysis = {
+      stated: [],
+      unclear: [],
+      to_be_confirmed: [],
+      project_brief: {
+        project_name: "Learning project",
+        client_name: null,
+        objective: "Teach online.",
+        target_audience: null,
+        scope: [],
+        experience: null,
+        timeline: null,
+        open_items: [],
+      },
+      deliverables: [],
+      clarification_questions: [],
+      extracted_requirements: [
+        {
+          id: "req-stated-course",
+          text: "Students can watch courses.",
+          kind: "stated",
+          evidence: [
+            { phrase: "students can watch courses", start: 0, end: 27 },
+          ],
+        },
+      ],
+    };
+    workspace.questions = [
+      {
+        id: "question-access",
+        question: "Can anyone watch courses?",
+        context: "The request does not define access.",
+        answer: "Enrolled students only.",
+        priority: "High",
+        resolved: true,
+        priorityExplanation: "Access affects implementation.",
+        impactAreas: ["scope", "implementation"],
+        dependsOn: [],
+        evidence: [
+          { phrase: "students can watch courses", start: 0, end: 27 },
+        ],
+      },
+    ];
+    workspace.clarificationAnswers = [
+      {
+        question: "Can anyone watch courses?",
+        context: "The request does not define access.",
+        answer: "Enrolled students only.",
+        evidence: [
+          { phrase: "students can watch courses", start: 0, end: 27 },
+        ],
+      },
+    ];
+    delete workspace.reviewChecklist;
+    delete workspace.reviewStatus;
+    delete workspace.confirmedAt;
+    delete workspace.savedBriefId;
+
+    const saved = saveBriefSnapshot(workspace);
+    const restored = readSavedBriefs().briefs[0].workspace;
+
+    expect(restored.analysis.extracted_requirements[0].evidence[0].phrase).toBe(
+      "students can watch courses",
+    );
+    expect(restored.questions[0].priority).toBe("High");
+    expect(restored.questions[0].priorityExplanation).toBe(
+      "Access affects implementation.",
+    );
+    expect(restored.clarificationAnswers[0].answer).toBe(
+      "Enrolled students only.",
+    );
+    expect(restored.reviewChecklist).toEqual({
+      requirements: false,
+      brief: false,
+      deliverables: false,
+      questions: false,
+    });
+    expect(restored.savedBriefId).toBe(saved.id);
   });
 });

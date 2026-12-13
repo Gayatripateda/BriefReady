@@ -26,8 +26,25 @@ const requirementCategories = [
   },
 ];
 
-function RequirementCard({ category, hasRequest, hasResult, items }) {
-  const copyText = `${category.title}\n${items.join("\n")}`;
+function RequirementCard({
+  category,
+  hasRequest,
+  hasResult,
+  items,
+  extractedRequirements,
+}) {
+  const copyText = `${category.title}\n${items
+    .map((item) => {
+      const record = extractedRequirements.find(
+        (requirement) =>
+          requirement.kind === category.id && requirement.text === item,
+      );
+      const evidence = record?.evidence?.length
+        ? `\nEvidence: ${record.evidence.map((link) => link.phrase).join(" / ")}`
+        : "\nEvidence: none — unanswered or not supported by the source.";
+      return `${record?.id ? `${record.id}: ` : ""}${item}${evidence}`;
+    })
+    .join("\n")}`;
 
   return (
     <article className={`br-requirement-card br-tone-${category.tone}`}>
@@ -45,9 +62,37 @@ function RequirementCard({ category, hasRequest, hasResult, items }) {
         items.length ? (
           <>
             <ul className="br-requirement-list">
-              {items.map((item, index) => (
-                <li key={`${category.id}-${index}`}>{item}</li>
-              ))}
+              {items.map((item, index) => {
+                const record = extractedRequirements.find(
+                  (requirement) =>
+                    requirement.kind === category.id &&
+                    requirement.text === item,
+                );
+                return (
+                  <li key={`${category.id}-${index}`}>
+                    {record?.id && (
+                      <span className="br-evidence-link">
+                        Requirement ID: {record.id}
+                      </span>
+                    )}
+                    <strong>{item}</strong>
+                    {record?.evidence?.length ? (
+                      <span className="br-evidence-link">
+                        Source evidence:{" "}
+                        {record.evidence
+                          .map((link) => `“${link.phrase}”`)
+                          .join(" / ")}
+                      </span>
+                    ) : (
+                      <span className="br-evidence-link">
+                        {category.id === "stated"
+                          ? "No source evidence — not confirmed."
+                          : "No source evidence — unanswered or ambiguous."}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
             <div className="br-card-footer">
               <CopyButton
@@ -275,6 +320,9 @@ function AnalysisPage({
           {requirementCategories.map((category) => (
             <RequirementCard
               category={category}
+              extractedRequirements={
+                analysisResult?.extracted_requirements || []
+              }
               hasRequest={hasRequest}
               hasResult={Boolean(analysisResult)}
               items={analysisResult ? analysisResult[category.id] : []}

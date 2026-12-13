@@ -51,19 +51,44 @@ function isWorkspace(value) {
     (value.clarificationAnswers === undefined ||
       (Array.isArray(value.clarificationAnswers) &&
         value.clarificationAnswers.every(isClarificationAnswer))) &&
-    (value.analysis === null || isAnalysisResponse(value.analysis))
+    (value.analysis === null ||
+      value.analysis === undefined ||
+      isAnalysisResponse(value.analysis))
   );
 }
 
 function normalizeSavedBrief(savedBrief) {
+  const savedWorkspace = savedBrief.workspace;
+  const checklist = isRecord(savedWorkspace.reviewChecklist)
+    ? savedWorkspace.reviewChecklist
+    : {};
   return {
     ...savedBrief,
     workspace: {
-      ...savedBrief.workspace,
+      ...savedWorkspace,
       clarificationAnswers: normalizeClarificationAnswers(
-        savedBrief.workspace.clarificationAnswers,
-        savedBrief.workspace.questions,
+        savedWorkspace.clarificationAnswers,
+        savedWorkspace.questions,
       ),
+      analysis: isAnalysisResponse(savedWorkspace.analysis)
+        ? savedWorkspace.analysis
+        : null,
+      savedBriefId:
+        typeof savedWorkspace.savedBriefId === "string"
+          ? savedWorkspace.savedBriefId
+          : savedBrief.id,
+      reviewStatus:
+        savedWorkspace.reviewStatus === "confirmed" ? "confirmed" : "draft",
+      reviewChecklist: Object.fromEntries(
+        ["requirements", "brief", "deliverables", "questions"].map((section) => [
+          section,
+          checklist[section] === true,
+        ]),
+      ),
+      confirmedAt:
+        typeof savedWorkspace.confirmedAt === "string"
+          ? savedWorkspace.confirmedAt
+          : null,
     },
   };
 }
@@ -186,6 +211,25 @@ export function removeSavedBrief(id) {
     throw new Error(saved.error);
   }
   const briefs = saved.briefs.filter((brief) => brief.id !== id);
+  window.localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify({ version: STORAGE_VERSION, briefs }),
+  );
+  return briefs;
+}
+
+export function markSavedBriefImported(id, projectId) {
+  const saved = readSavedBriefs();
+  if (saved.error) {
+    throw new Error(saved.error);
+  }
+  const briefExists = saved.briefs.some((brief) => brief.id === id);
+  if (!briefExists) {
+    throw new Error("The local brief could not be found.");
+  }
+  const briefs = saved.briefs.map((brief) =>
+    brief.id === id ? { ...brief, importedProjectId: projectId } : brief,
+  );
   window.localStorage.setItem(
     STORAGE_KEY,
     JSON.stringify({ version: STORAGE_VERSION, briefs }),

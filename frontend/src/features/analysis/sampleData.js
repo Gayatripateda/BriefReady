@@ -30,7 +30,10 @@ export const initialQuestions = [
     question: "What date are you aiming to launch, and are there any key summer events?",
     context: "This will help us agree on a realistic timeline and prioritize the first release.",
     answer: "",
-    priority: "High priority",
+    priority: "High",
+    priorityExplanation:
+      "The launch date sets delivery commitments and affects first-release scope.",
+    impactAreas: ["timeline", "scope"],
     resolved: false,
   },
   {
@@ -38,7 +41,10 @@ export const initialQuestions = [
     question: "What information should customers provide when booking a class?",
     context: "For example, name and email only, or should customers create an account?",
     answer: "",
-    priority: "High priority",
+    priority: "High",
+    priorityExplanation:
+      "Booking details determine the booking flow and whether account features are needed.",
+    impactAreas: ["scope", "implementation"],
     resolved: false,
   },
   {
@@ -46,7 +52,10 @@ export const initialQuestions = [
     question: "Which payment provider would you like to use for class packs?",
     context: "Please also let us know the currency and whether packs have expiry dates.",
     answer: "",
-    priority: "Important",
+    priority: "High",
+    priorityExplanation:
+      "Class-pack payments affect provider integration and transaction costs.",
+    impactAreas: ["cost", "implementation"],
     resolved: false,
   },
   {
@@ -54,7 +63,10 @@ export const initialQuestions = [
     question: "Who will manage class times, workshops, and cancellations on the website?",
     context: "We can tailor the editing experience to the people who will use it day to day.",
     answer: "",
-    priority: "Important",
+    priority: "Medium",
+    priorityExplanation:
+      "Schedule ownership affects the content-management workflow.",
+    impactAreas: ["implementation"],
     resolved: false,
   },
   {
@@ -62,7 +74,10 @@ export const initialQuestions = [
     question: "Can you share your logo files, photography, and current domain details?",
     context: "This helps us prepare the visual design and plan the website launch.",
     answer: "",
-    priority: "For planning",
+    priority: "Low",
+    priorityExplanation:
+      "Brand and domain details support setup but do not determine core scope.",
+    impactAreas: ["implementation"],
     resolved: false,
   },
 ];
