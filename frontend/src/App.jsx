@@ -2,10 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import AppShell from "./components/layout/AppShell.jsx";
 import AnalysisPage from "./features/analysis/AnalysisPage.jsx";
 import ConfirmedBriefPage from "./features/confirmed-brief/ConfirmedBriefPage.jsx";
-import { sampleRequest } from "./features/analysis/sampleData.js";
+import AuthEntryPage from "./features/landing/AuthEntryPage.jsx";
+import {
+  isExampleRequest,
+  sampleRequest,
+} from "./features/analysis/sampleData.js";
 import ClarificationPage from "./features/clarifications/ClarificationPage.jsx";
 import HumanReviewPage from "./features/review/HumanReviewPage.jsx";
 import LandingPage from "./features/landing/LandingPage.jsx";
+import WorkspaceHomePage from "./features/landing/WorkspaceHomePage.jsx";
 import ProjectBriefPage from "./features/project-brief/ProjectBriefPage.jsx";
 import SavedBriefsPage from "./features/saved-briefs/SavedBriefsPage.jsx";
 import SharedBriefPage from "./features/saved-briefs/SharedBriefPage.jsx";
@@ -93,7 +98,9 @@ function App() {
   const [authSession, setAuthSession] = useState(restoredAuth.session);
   const [authBusy, setAuthBusy] = useState(Boolean(restoredAuth.session));
   const [authError, setAuthError] = useState(restoredAuth.error);
-  const [activeView, setActiveView] = useState("home");
+  const [activeView, setActiveView] = useState(
+    restoredAuth.session ? "home" : "landing",
+  );
   const [theme, setTheme] = useState(getSavedTheme);
   const [notice, setNotice] = useState("");
   const [analysisState, setAnalysisState] = useState({
@@ -150,12 +157,14 @@ function App() {
                 : "The expired account session could not be cleared.",
             );
             setAuthSession(null);
+            setActiveView("landing");
             return;
           }
           setAuthSession(null);
           setAccountProjects([]);
           setAccountProjectsLoaded(false);
           setAuthError("Your saved session expired. Please sign in again.");
+          setActiveView("landing");
         } else {
           setAuthError(
             error instanceof Error
@@ -328,6 +337,7 @@ function App() {
           : await loginAccount(email, password);
       saveAuthSession(session);
       setAuthSession(session);
+      setActiveView("home");
       const projects = await listProjects(session.accessToken);
       setAccountProjects(projects);
       setAccountProjectsLoaded(true);
@@ -374,7 +384,7 @@ function App() {
     setAuthSession(null);
     setAccountProjects([]);
     setAccountProjectsLoaded(false);
-    setActiveView("home");
+    setActiveView("landing");
     setAuthError(logoutError);
   }
 
@@ -432,6 +442,42 @@ function App() {
       confirmedAt: null,
     });
     setAnalysisState({ status: "idle" });
+  }
+
+  function handleStartNewProject() {
+    analysisRunId.current += 1;
+    updateWorkspace({
+      requestText: "",
+      brief: {
+        projectName: "",
+        client: "",
+        objective: "",
+        audience: "",
+        scope: "",
+        experience: "",
+        timeline: "",
+        openItems: "",
+      },
+      deliverables: [],
+      questions: [],
+      clarificationAnswers: [],
+      analysis: null,
+      savedBriefId: "",
+      reviewStatus: "draft",
+      reviewChecklist: emptyReviewChecklist(),
+      confirmedAt: null,
+    });
+    setAnalysisState({ status: "idle" });
+    setActiveView("analysis");
+  }
+
+  function handleResumeProject(savedProject, destination) {
+    updateWorkspace(savedProject.workspace);
+    setAnalysisState({
+      status: savedProject.workspace.analysis ? "success" : "idle",
+      message: "",
+    });
+    setActiveView(destination);
   }
 
   async function handleSaveWorkspace() {
@@ -690,12 +736,49 @@ function App() {
     return <SharedBriefPage shareToken={sharedRoute[1]} />;
   }
 
+  if (activeView === "landing") {
+    return (
+      <LandingPage
+        onGetStarted={() => setActiveView("auth")}
+        theme={theme}
+      />
+    );
+  }
+
+  if (activeView === "auth") {
+    return (
+      <AuthEntryPage
+        authBusy={authBusy}
+        authError={authError}
+        onAuthenticate={handleAuthenticate}
+        onBack={() => setActiveView("landing")}
+        onContinueAsGuest={() => setActiveView("home")}
+        theme={theme}
+      />
+    );
+  }
+
+  if (restoredAuth.session && authBusy) {
+    return (
+      <div className="app-root br-public-root" data-theme={theme}>
+        <main className="br-session-loading" role="status">
+          <span className="br-public-brand-mark">
+            <span aria-hidden="true">B</span>
+          </span>
+          <p>Restoring your workspace...</p>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="app-root" data-theme={theme}>
       <AppShell
         accountEmail={authSession?.user.email || ""}
         activeView={activeView}
+        isExampleProject={isExampleRequest(workspace.requestText)}
         projectName={workspace.brief.projectName}
+        onOpenAccount={() => setActiveView("saved")}
         onNavigate={setActiveView}
         onToggleTheme={() =>
           setTheme((currentTheme) => (currentTheme === "dark" ? "light" : "dark"))
@@ -720,10 +803,29 @@ function App() {
               {storageError}
             </p>
           )}
+          {authError && activeView !== "saved" && (
+            <p className="br-storage-error" role="alert">
+              {authError}
+            </p>
+          )}
           {activeView === "home" && (
-            <LandingPage
+            <WorkspaceHomePage
+              accountEmail={authSession?.user.email || ""}
+              accountProjectsLoaded={accountProjectsLoaded}
+              authError={authError}
+              authBusy={authBusy}
               onNavigate={setActiveView}
-              savedBriefCount={savedBriefs.length}
+              onNewProject={handleStartNewProject}
+              onResumeProject={handleResumeProject}
+              projects={savedBriefs.filter(
+                (project) =>
+                  project.source === "account" ||
+                  !project.importedProjectId ||
+                  !accountProjects.some(
+                    (accountProject) =>
+                      accountProject.id === project.importedProjectId,
+                  ),
+              )}
               workspace={workspace}
             />
           )}
@@ -735,6 +837,7 @@ function App() {
               onClearRequest={handleClearRequest}
               onLoadSample={handleLoadSampleRequest}
               onOpenBrief={() => setActiveView("brief")}
+              onOpenQuestions={() => setActiveView("questions")}
               onRequestChange={handleRequestChange}
               onResetAnalysis={() =>
                 setAnalysisState({
@@ -742,6 +845,7 @@ function App() {
                   message: "",
                 })
               }
+              questions={workspace.questions}
               requestText={workspace.requestText}
             />
           )}
@@ -750,7 +854,9 @@ function App() {
               analysisResult={workspace.analysis}
               brief={workspace.brief}
               deliverables={workspace.deliverables}
+              isExample={isExampleRequest(workspace.requestText)}
               onBriefChange={handleBriefChange}
+              onOpenReview={() => setActiveView("review")}
               onSave={handleSaveWorkspace}
               onSaveBrief={handleSaveBrief}
               saveHint={
@@ -768,6 +874,8 @@ function App() {
               onAnswerChange={handleQuestionAnswerChange}
               onReanalyze={handleReanalyze}
               onToggleQuestion={handleToggleQuestion}
+              onViewAnalysis={() => setActiveView("analysis")}
+              onOpenBrief={() => setActiveView("brief")}
               questions={workspace.questions}
             />
           )}
@@ -778,8 +886,10 @@ function App() {
               onChecklistChange={handleReviewChecklistChange}
               onConfirm={handleConfirmBrief}
               onEditBrief={() => setActiveView("brief")}
+              onOpenAnalysis={() => setActiveView("analysis")}
               brief={workspace.brief}
               deliverables={workspace.deliverables}
+              questions={workspace.questions}
               clarificationAnswers={workspace.clarificationAnswers}
             />
           )}
@@ -789,6 +899,8 @@ function App() {
               brief={workspace.brief}
               clarificationAnswers={workspace.clarificationAnswers}
               deliverables={workspace.deliverables}
+              isAccountProject={Boolean(authSession)}
+              onManageProjects={() => setActiveView("saved")}
               onEdit={handleEditConfirmedBrief}
               reviewStatus={workspace.reviewStatus}
             />

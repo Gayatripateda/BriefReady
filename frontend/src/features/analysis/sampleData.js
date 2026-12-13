@@ -1,5 +1,9 @@
 export const sampleRequest = `We run a neighborhood yoga studio and need a new website before the summer. People should be able to see our class schedule and book a spot online. It needs to work well on phones and look calm and welcoming. We have beginner, flow, and restorative classes, plus a few workshops each month. It would be great if regulars could buy class packs online. We already have a logo and some photos, but our current site is hard to update.`;
 
+export function isExampleRequest(requestText) {
+  return requestText === sampleRequest;
+}
+
 export const initialBrief = {
   projectName: "Lumen Yoga Studio website",
   client: "Lumen Yoga Studio",

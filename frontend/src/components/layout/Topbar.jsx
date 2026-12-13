@@ -18,6 +18,7 @@ function Topbar({
   isCompactNav,
   isDrawerOpen,
   isSidebarCollapsed,
+  onOpenAccount,
   onToggleSidebar,
   onToggleTheme,
   sidebarToggleRef,
@@ -170,6 +171,15 @@ function Topbar({
                     ? "Account projects are stored on the BriefReady server."
                     : "Sign in to sync projects across devices."}
                 </p>
+                <Button
+                  onClick={() => {
+                    setOpenPanel({ id: "", view: activeView });
+                    onOpenAccount();
+                  }}
+                  variant="secondary"
+                >
+                  {accountEmail ? "Manage account" : "Account / Sign in"}
+                </Button>
               </div>
             )}
           </div>

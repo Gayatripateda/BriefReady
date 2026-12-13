@@ -11,11 +11,13 @@ import App from "./App.jsx";
 import { analyzeProjectRequest } from "./services/aiApi.js";
 import {
   createProject,
+  getCurrentAccount,
   listProjects,
   loginAccount,
   registerAccount,
   updateProject,
 } from "./services/projectsApi.js";
+import { saveAuthSession } from "./services/authStorage.js";
 import { readSavedBriefs, saveBriefSnapshot } from "./services/savedBriefsStorage.js";
 import { analysisFixture } from "./test/analysisFixture.js";
 
@@ -59,6 +61,13 @@ function analyzeButton() {
   });
 }
 
+function renderWorkspace() {
+  const app = render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "Get started" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue as guest" }));
+  return app;
+}
+
 describe("BriefReady analysis workflow", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -68,14 +77,39 @@ describe("BriefReady analysis workflow", () => {
     loginAccount.mockReset();
     registerAccount.mockReset();
     updateProject.mockReset();
+    getCurrentAccount.mockResolvedValue({
+      id: "fixture-user",
+      email: "owner@example.test",
+    });
+    listProjects.mockResolvedValue([]);
+  });
+
+  it("shows the public landing page and its get-started and how-it-works paths", () => {
+    render(<App />);
+
+    expect(
+      screen.getByRole("heading", {
+        name: "Turn unclear ideas into build-ready requirements.",
+      }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: "Explore How It Works" }));
+    expect(
+      screen.getByRole("link", { name: "Explore How It Works" }).getAttribute("href"),
+    ).toBe("#how-it-works");
+    expect(document.getElementById("how-it-works")).toBeTruthy();
+    expect(screen.getByRole("list").children).toHaveLength(4);
+    fireEvent.click(screen.getByRole("button", { name: "Get started" }));
+    expect(
+      screen.getByRole("heading", { name: "Sign in to your workspace." }),
+    ).toBeTruthy();
   });
 
   it("shows loading, renders mocked analysis sections, brief, and clarification question", async () => {
     const deferred = createDeferred();
     analyzeProjectRequest.mockReturnValue(deferred.promise);
 
-    render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Start an analysis" }));
+    renderWorkspace();
+    fireEvent.click(screen.getByRole("button", { name: "Start a new project" }));
     fireEvent.change(requestInput(), {
       target: { value: "  Fixture: create a bookstore website.  " },
     });
@@ -117,8 +151,13 @@ describe("BriefReady analysis workflow", () => {
   });
 
   it("saves a draft locally and exposes edit and copy controls", () => {
-    render(<App />);
+    renderWorkspace();
+    fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+    expect(
+      screen.getByText(/Example content is separate from your projects/),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Project brief" }));
+    expect(screen.getByText("Example project · demo content.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save to saved briefs" }));
     fireEvent.click(screen.getByRole("button", { name: "Saved briefs" }));
 
@@ -128,6 +167,7 @@ describe("BriefReady analysis workflow", () => {
     expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy brief" })).toBeTruthy();
     expect(screen.getByText("Draft")).toBeTruthy();
+    expect(screen.getByText("Example project · demo content")).toBeTruthy();
   });
 
   it("saves account projects through the API without caching them in local workspace storage", async () => {
@@ -154,7 +194,7 @@ describe("BriefReady analysis workflow", () => {
     }));
 
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Saved briefs" }));
+    fireEvent.click(screen.getByRole("button", { name: "Get started" }));
     fireEvent.change(screen.getByLabelText("Email"), {
       target: { value: "owner@example.test" },
     });
@@ -163,10 +203,14 @@ describe("BriefReady analysis workflow", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(
-      await screen.findByRole("heading", { name: "owner@example.test" }),
+      await screen.findByRole("heading", { name: "Overview", level: 1 }),
     ).toBeTruthy();
     expect(listProjects).toHaveBeenCalledWith("fixture-account-token");
 
+    fireEvent.click(screen.getByRole("button", { name: "Saved briefs" }));
+    expect(
+      await screen.findByRole("heading", { name: "owner@example.test" }),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Project brief" }));
     fireEvent.click(screen.getByRole("button", { name: "Save to saved briefs" }));
     await waitFor(() => {
@@ -272,7 +316,7 @@ describe("BriefReady analysis workflow", () => {
     }));
 
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Saved briefs" }));
+    fireEvent.click(screen.getByRole("button", { name: "Get started" }));
     fireEvent.change(screen.getByLabelText("Email"), {
       target: { value: "owner@example.test" },
     });
@@ -281,9 +325,13 @@ describe("BriefReady analysis workflow", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(
-      await screen.findByRole("heading", { name: "owner@example.test" }),
+      await screen.findByRole("heading", { name: "Overview", level: 1 }),
     ).toBeTruthy();
 
+    fireEvent.click(screen.getByRole("button", { name: "Saved briefs" }));
+    expect(
+      await screen.findByRole("heading", { name: "owner@example.test" }),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add to account" }));
     await waitFor(() => {
       expect(createProject).toHaveBeenCalledWith(
@@ -321,8 +369,8 @@ describe("BriefReady analysis workflow", () => {
       new Error("Fixture: backend unavailable."),
     );
 
-    render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Start an analysis" }));
+    renderWorkspace();
+    fireEvent.click(screen.getByRole("button", { name: "Start a new project" }));
     fireEvent.change(requestInput(), {
       target: { value: "Fixture: request with a backend error." },
     });
@@ -337,10 +385,77 @@ describe("BriefReady analysis workflow", () => {
     expect(screen.queryByText("Analysis could not be completed")).toBeNull();
   });
 
-  it("supports request controls, theme/sidebar controls, and every navigation route", () => {
-    render(<App />);
+  it("keeps answers and the previous analysis when reanalysis fails", async () => {
+    analyzeProjectRequest
+      .mockResolvedValueOnce(analysisFixture)
+      .mockRejectedValueOnce(new Error("Fixture: reanalysis unavailable."));
+    renderWorkspace();
 
-    fireEvent.click(screen.getByRole("button", { name: "Start an analysis" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start a new project" }));
+    fireEvent.change(requestInput(), {
+      target: { value: "Fixture: create a bookstore website." },
+    });
+    fireEvent.click(analyzeButton());
+    expect(await screen.findByText("Analysis complete")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clarifications" }));
+    const answerInput = screen.getByLabelText("Your answer or confirmed detail");
+    fireEvent.change(answerInput, {
+      target: { value: "Fixture: the client confirms a September launch." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Reanalyze with answers" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Your answers and previous analysis are still available.",
+    );
+    expect(screen.getByLabelText("Your answer or confirmed detail").value).toBe(
+      "Fixture: the client confirms a September launch.",
+    );
+    expect(analyzeProjectRequest).toHaveBeenLastCalledWith(
+      [
+        "Fixture: create a bookstore website.",
+        "Client-provided clarification answers:",
+        `Question: ${analysisFixture.clarification_questions[0].question}\nClient answer: Fixture: the client confirms a September launch.`,
+      ].join("\n\n"),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Analyze request" }));
+    expect(screen.getByText(analysisFixture.stated[0])).toBeTruthy();
+    expect(screen.getByText("Fixture: create a bookstore website.")).toBeTruthy();
+  });
+
+  it("navigates from clarifications to the brief without losing an answer", async () => {
+    analyzeProjectRequest.mockResolvedValue(analysisFixture);
+    renderWorkspace();
+
+    fireEvent.click(screen.getByRole("button", { name: "Start a new project" }));
+    fireEvent.change(requestInput(), {
+      target: { value: "Fixture: create a bookstore website." },
+    });
+    fireEvent.click(analyzeButton());
+    expect(await screen.findByText("Analysis complete")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clarifications" }));
+    fireEvent.change(screen.getByLabelText("Your answer or confirmed detail"), {
+      target: { value: "Fixture: launch in September." },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Continue to Project Brief/ }),
+    );
+    expect(
+      screen.getByRole("heading", { name: "A plan everyone can follow." }),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clarifications" }));
+    expect(screen.getByLabelText("Your answer or confirmed detail").value).toBe(
+      "Fixture: launch in September.",
+    );
+  });
+
+  it("supports request controls, theme/sidebar controls, and every navigation route", () => {
+    renderWorkspace();
+
+    fireEvent.click(screen.getByRole("button", { name: "Start a new project" }));
     expect(
       screen.getByRole("heading", { name: "Make the brief clear." }),
     ).toBeTruthy();
@@ -376,15 +491,149 @@ describe("BriefReady analysis workflow", () => {
     fireEvent.click(screen.getByRole("link", { name: "BriefReady home" }));
     expect(
       screen.getByRole("heading", {
-        name: "Turn a client idea into a brief everyone can trust.",
+        name: "Turn a client request into a clear plan.",
       }),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Saved briefs (0)" }));
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Main menu" })).getByRole(
+        "button",
+        { name: "Saved briefs" },
+      ),
+    );
     expect(screen.getByText("No saved briefs yet")).toBeTruthy();
   });
 
-  it("opens and dismisses shared notification and profile panels", () => {
+  it("guides analysis to the brief and human review back to source evidence", async () => {
+    analyzeProjectRequest.mockResolvedValue(analysisFixture);
+    renderWorkspace();
+
+    fireEvent.click(screen.getByRole("button", { name: "Start a new project" }));
+    fireEvent.change(requestInput(), {
+      target: { value: "Fixture: create a bookstore website." },
+    });
+    fireEvent.click(analyzeButton());
+    expect(await screen.findByText("Analysis complete")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Next, clarify unanswered questions/ }),
+    );
+    expect(
+      screen.getByRole("heading", { name: "Ask the right questions." }),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Project brief" }));
+    expect(
+      screen.getByText(/The analysis and suggested brief are AI-generated/),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continue to human review" }),
+    );
+    expect(
+      screen.getByRole("heading", { name: "Review before you confirm." }),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Review source evidence" }),
+    );
+    expect(screen.getByRole("heading", { name: "Make the brief clear." })).toBeTruthy();
+    expect(
+      screen.getByText(/“Fixture: create a bookstore website\.”/),
+    ).toBeTruthy();
+  });
+
+  it("starts a clean guest project from the workspace welcome", () => {
     render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Get started" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue as guest" }));
+    expect(
+      screen.getByText(/Example content is separate from your projects/),
+    ).toBeTruthy();
+    expect(screen.getByText("Example project")).toBeTruthy();
+    expect(screen.getByText("Demo content · not saved")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Start a new project" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Make the brief clear." }),
+    ).toBeTruthy();
+    expect(requestInput().value).toBe("");
+    expect(screen.getByText("Untitled project")).toBeTruthy();
+  });
+
+  it("shows account projects on return and resumes clarification from the project card", async () => {
+    const savedWorkspace = {
+      requestText: "Fixture: add membership to the client portal.",
+      brief: {
+        projectName: "Fixture membership portal",
+        client: "",
+        objective: "",
+        audience: "",
+        scope: "",
+        experience: "",
+        timeline: "",
+        openItems: "",
+      },
+      deliverables: [],
+      questions: [
+        {
+          id: "fixture-access",
+          question: "Fixture: who can access the portal?",
+          context: "Fixture access decision.",
+          answer: "",
+          priority: "High",
+          resolved: false,
+          historyOnly: false,
+        },
+      ],
+      clarificationAnswers: [],
+      analysis: analysisFixture,
+      savedBriefId: "fixture-saved-project",
+      reviewStatus: "draft",
+      reviewChecklist: {
+        requirements: false,
+        brief: false,
+        deliverables: false,
+        questions: false,
+      },
+      confirmedAt: null,
+    };
+    loginAccount.mockResolvedValue({
+      accessToken: "fixture-account-token",
+      user: { id: "fixture-user", email: "owner@example.test" },
+    });
+    listProjects.mockResolvedValue([
+      {
+        id: "fixture-saved-project",
+        title: "Fixture membership portal",
+        updatedAt: "2026-12-12T10:00:00.000Z",
+        workspace: savedWorkspace,
+      },
+    ]);
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Get started" }));
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "owner@example.test" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Password/), {
+      target: { value: "fixture-account-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Good to have you back." }),
+    ).toBeTruthy();
+    expect(screen.getByText("Fixture membership portal")).toBeTruthy();
+    expect(screen.getByText("Awaiting clarification")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(
+      screen.getByRole("heading", { name: "Ask the right questions." }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Fixture: who can access the portal?"),
+    ).toBeTruthy();
+  });
+
+  it("opens and dismisses shared notification and profile panels", () => {
+    renderWorkspace();
 
     expect(
       screen.getByRole("heading", { name: "Overview", level: 1 }),
@@ -402,6 +651,127 @@ describe("BriefReady analysis workflow", () => {
     expect(screen.getByRole("dialog", { name: "Profile" })).toBeTruthy();
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole("dialog", { name: "Profile" })).toBeNull();
+  });
+
+  it("opens account entry from Get started and switches to registration", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Get started" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Sign in to your workspace." }),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("Email")).toBeTruthy();
+    expect(screen.getByLabelText(/^Password/).minLength).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(
+      screen.getByRole("heading", { name: "Create an account" }),
+    ).toBeTruthy();
+    expect(screen.getByLabelText(/^Password/).minLength).toBe(12);
+  });
+
+  it("validates registration, shows loading, and redirects after success", async () => {
+    const deferred = createDeferred();
+    registerAccount.mockReturnValue(deferred.promise);
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Get started" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "new-owner@example.test" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Password/), {
+      target: { value: "short" },
+    });
+    expect(
+      screen.getByLabelText(/^Password/).value.length,
+    ).toBeLessThan(screen.getByLabelText(/^Password/).minLength);
+    fireEvent.change(screen.getByLabelText(/^Password/), {
+      target: { value: "fixture-valid-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(screen.getByRole("button", { name: "Please wait..." }).disabled).toBe(
+      true,
+    );
+    await act(async () => {
+      deferred.resolve({
+        accessToken: "fixture-new-account-token",
+        user: { id: "fixture-new-user", email: "new-owner@example.test" },
+      });
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Overview", level: 1 }),
+    ).toBeTruthy();
+    expect(registerAccount).toHaveBeenCalledWith(
+      "new-owner@example.test",
+      "fixture-valid-password",
+    );
+  });
+
+  it("shows authentication errors and stays on the sign-in entry", async () => {
+    loginAccount.mockRejectedValue(new Error("Fixture: invalid credentials."));
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Get started" }));
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "owner@example.test" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Password/), {
+      target: { value: "fixture-account-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Fixture: invalid credentials.",
+    );
+    expect(
+      screen.getByRole("heading", { name: "Sign in to your workspace." }),
+    ).toBeTruthy();
+  });
+
+  it("restores a saved session directly into the workspace", async () => {
+    saveAuthSession({
+      accessToken: "fixture-restored-token",
+      user: { id: "fixture-user", email: "owner@example.test" },
+    });
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Overview", level: 1 }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("heading", {
+        name: "Turn unclear ideas into build-ready requirements.",
+      }),
+    ).toBeNull();
+    expect(getCurrentAccount).toHaveBeenCalledWith("fixture-restored-token");
+  });
+
+  it("surfaces account-project loading errors after successful sign-in", async () => {
+    loginAccount.mockResolvedValue({
+      accessToken: "fixture-account-token",
+      user: { id: "fixture-user", email: "owner@example.test" },
+    });
+    listProjects.mockRejectedValue(new Error("Fixture: projects unavailable."));
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Get started" }));
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "owner@example.test" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Password/), {
+      target: { value: "fixture-account-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Overview", level: 1 }),
+    ).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Fixture: projects unavailable.",
+    );
   });
 
   it("preserves answers through reanalysis, review, confirmation, and refresh", async () => {
@@ -440,8 +810,8 @@ describe("BriefReady analysis workflow", () => {
       .mockResolvedValueOnce(updatedAnalysis)
       .mockResolvedValueOnce(finalAnalysis);
 
-    let app = render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Start an analysis" }));
+    let app = renderWorkspace();
+    fireEvent.click(screen.getByRole("button", { name: "Start a new project" }));
     fireEvent.change(requestInput(), {
       target: { value: "Fixture: create a bookstore website." },
     });
@@ -463,14 +833,14 @@ describe("BriefReady analysis workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mark resolved" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Overview" }));
-    fireEvent.click(screen.getByRole("button", { name: "Continue workflow" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clarifications" }));
     expect(
       screen.getByLabelText("Your answer or confirmed detail").value,
     ).toBe(firstAnswer);
 
     app.unmount();
-    const restoredApp = render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Continue workflow" }));
+    const restoredApp = renderWorkspace();
+    fireEvent.click(screen.getByRole("button", { name: "Clarifications" }));
     expect(
       screen.getByLabelText("Your answer or confirmed detail").value,
     ).toBe(firstAnswer);
@@ -487,9 +857,14 @@ describe("BriefReady analysis workflow", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Reanalyze with answers" }),
     );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "View updated analysis" }),
+    );
     expect(
-      await screen.findByText("Updated results are available in Analyze request."),
+      screen.getByRole("heading", { name: "Make the brief clear." }),
     ).toBeTruthy();
+    expect(screen.getByText("Fixture: payment provider selection.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clarifications" }));
     expect(analyzeProjectRequest).toHaveBeenLastCalledWith(
       "Fixture: create a bookstore website.\n\nClient-provided clarification answers:\n\nQuestion: Fixture: when should the bookstore website launch?\nClient answer: Fixture: launch in September.",
     );
@@ -501,9 +876,19 @@ describe("BriefReady analysis workflow", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Reanalyze with answers" }),
     );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "View updated analysis" }),
+    );
     expect(
-      await screen.findByText("Updated results are available in Analyze request."),
+      screen.getByRole("button", { name: /Next, shape the project brief/ }),
     ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Next, shape the project brief/ }),
+    );
+    expect(
+      screen.getByRole("heading", { name: "A plan everyone can follow." }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clarifications" }));
     expect(analyzeProjectRequest).toHaveBeenLastCalledWith(
       [
         "Fixture: create a bookstore website.",
@@ -514,7 +899,7 @@ describe("BriefReady analysis workflow", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Overview" }));
-    fireEvent.click(screen.getByRole("button", { name: "Continue workflow" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(
       screen.getByRole("heading", { name: "Review before you confirm." }),
     ).toBeTruthy();
@@ -557,11 +942,11 @@ describe("BriefReady analysis workflow", () => {
     expect(screen.getByText("Fixture: human-approved objective.")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Overview" }));
-    fireEvent.click(screen.getByRole("button", { name: "View confirmed brief" }));
+    fireEvent.click(screen.getByRole("button", { name: "View brief" }));
     expect(screen.getByText("Confirmed")).toBeTruthy();
 
     restoredApp.unmount();
-    render(<App />);
+    renderWorkspace();
     fireEvent.click(screen.getByRole("button", { name: "Confirmed brief" }));
     expect(screen.getByText("Fixture: the client selected Stripe.")).toBeTruthy();
     expect(screen.getByText(firstAnswer)).toBeTruthy();
@@ -590,7 +975,7 @@ describe("BriefReady analysis workflow", () => {
   });
 
   it("clears a deleted saved-brief link before creating another snapshot", () => {
-    render(<App />);
+    renderWorkspace();
     fireEvent.click(screen.getByRole("button", { name: "Project brief" }));
     fireEvent.click(screen.getByRole("button", { name: "Save to saved briefs" }));
     const firstId = JSON.parse(
@@ -613,9 +998,9 @@ describe("BriefReady analysis workflow", () => {
 
   it("does not confirm or show success when saving the confirmed brief fails", async () => {
     analyzeProjectRequest.mockResolvedValue(analysisFixture);
-    render(<App />);
+    renderWorkspace();
 
-    fireEvent.click(screen.getByRole("button", { name: "Start an analysis" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start a new project" }));
     fireEvent.change(requestInput(), {
       target: { value: "Fixture: a request that can be reviewed." },
     });
@@ -683,7 +1068,7 @@ describe("BriefReady analysis workflow", () => {
         return originalSetItem.call(this, key, value);
       });
 
-    render(<App />);
+    renderWorkspace();
     fireEvent.click(screen.getByRole("button", { name: "Project brief" }));
     fireEvent.click(screen.getByRole("button", { name: "Save to saved briefs" }));
 
@@ -699,7 +1084,7 @@ describe("BriefReady analysis workflow", () => {
   });
 
   it("keeps an existing saved brief when the request changes", () => {
-    render(<App />);
+    renderWorkspace();
     fireEvent.click(screen.getByRole("button", { name: "Project brief" }));
     fireEvent.click(screen.getByRole("button", { name: "Save to saved briefs" }));
     const firstId = JSON.parse(
@@ -723,8 +1108,8 @@ describe("BriefReady analysis workflow", () => {
   it("clears answers from the prior analysis when the original request changes", async () => {
     analyzeProjectRequest.mockResolvedValue(analysisFixture);
 
-    render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Start an analysis" }));
+    renderWorkspace();
+    fireEvent.click(screen.getByRole("button", { name: "Start a new project" }));
     fireEvent.change(requestInput(), {
       target: { value: "Fixture: a request that will be replaced." },
     });

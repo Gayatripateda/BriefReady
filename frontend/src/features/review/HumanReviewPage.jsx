@@ -29,10 +29,12 @@ function HumanReviewPage({
   brief,
   checklist,
   clarificationAnswers,
+  questions = [],
   deliverables,
   onChecklistChange,
   onConfirm,
   onEditBrief,
+  onOpenAnalysis,
 }) {
   if (!analysis) {
     return (
@@ -52,6 +54,9 @@ function HumanReviewPage({
   }
 
   const canConfirm = sections.every((section) => checklist[section.id]);
+  const unansweredQuestions = questions.filter(
+    (question) => !question.historyOnly && !question.answer?.trim(),
+  );
 
   return (
     <div className="br-page">
@@ -70,6 +75,18 @@ function HumanReviewPage({
       </header>
 
       <section className="br-review-summary">
+        <div className="br-review-source-note">
+          <div>
+            <strong>AI-generated findings need human review.</strong>
+            <p className="br-review-source-copy">
+              Compare stated, unclear and unconfirmed items with the original
+              request and its quoted evidence.
+            </p>
+          </div>
+          <Button onClick={onOpenAnalysis} variant="secondary">
+            Review source evidence
+          </Button>
+        </div>
         <h2>{analysis.project_brief.project_name || "Project analysis"}</h2>
         <p>{analysis.project_brief.objective || "No objective was returned."}</p>
         <div className="br-review-columns">
@@ -146,13 +163,43 @@ function HumanReviewPage({
             <p>No client answers have been recorded.</p>
           )}
         </div>
+        <div className="br-review-open-items">
+          <h2>
+            Unanswered clarifications
+            <span>{unansweredQuestions.length}</span>
+          </h2>
+          {unansweredQuestions.length ? (
+            <ul>
+              {unansweredQuestions.map((question) => (
+                <li key={question.id}>
+                  <strong>{question.question}</strong>
+                  {question.evidence?.length ? (
+                    <small>
+                      Source evidence:{" "}
+                      {question.evidence
+                        .map((item) => `“${item.phrase}”`)
+                        .join(" / ")}
+                    </small>
+                  ) : (
+                    <small>No exact source phrase was linked to this question.</small>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>No clarification questions remain unanswered.</p>
+          )}
+        </div>
       </section>
 
       <section className="br-content-panel br-review-panel">
         <div className="br-panel-heading">
           <div>
             <h2>Human review checklist</h2>
-            <p>Confirm each section only after checking it.</p>
+            <p>
+              Client answers and your edits are user-provided. Check them
+              separately from AI findings.
+            </p>
           </div>
           <Button onClick={onEditBrief} variant="secondary">
             Edit project brief
@@ -188,6 +235,11 @@ function HumanReviewPage({
             Confirm brief
           </Button>
         </div>
+        <p className="br-review-confirm-note">
+          Confirmation records that you reviewed this plan. Unanswered items
+          remain open decisions; confirmation does not mean the client has
+          approved them.
+        </p>
       </section>
     </div>
   );

@@ -3,6 +3,7 @@ import { Button } from "../../components/ui/Button.jsx";
 import { CopyButton } from "../../components/ui/CopyButton.jsx";
 import { Icon } from "../../components/ui/Icon.jsx";
 import { downloadProjectBrief } from "../../services/briefExport.js";
+import { isExampleRequest } from "../analysis/sampleData.js";
 import AccountPanel from "./AccountPanel.jsx";
 
 function formatUpdatedAt(value, source) {
@@ -151,6 +152,7 @@ function SavedBriefsPage({
               (item) => item.checked,
             ).length;
             const isConfirmed = workspace.reviewStatus === "confirmed";
+            const isExample = isExampleRequest(workspace.requestText);
             const importedProjectExists = savedBrief.importedProjectId
               ? briefs.some(
                   (item) =>
@@ -170,6 +172,11 @@ function SavedBriefsPage({
                   <span>{formatUpdatedAt(savedBrief.updatedAt, savedBrief.source)}</span>
                 </div>
                 <h2>{savedBrief.title}</h2>
+                {isExample && (
+                  <span className="br-saved-status">
+                    Example project · demo content
+                  </span>
+                )}
                 <p className="br-saved-objective">
                   {workspace.brief.objective || "No objective has been added."}
                 </p>

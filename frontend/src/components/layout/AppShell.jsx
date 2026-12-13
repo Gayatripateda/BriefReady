@@ -18,7 +18,9 @@ function AppShell({
   accountEmail,
   activeView,
   children,
+  isExampleProject,
   projectName,
+  onOpenAccount,
   onNavigate,
   onToggleTheme,
   theme,
@@ -111,6 +113,7 @@ function AppShell({
       <Sidebar
         accountEmail={accountEmail}
         activeView={activeView}
+        isExampleProject={isExampleProject}
         isCollapsed={isSidebarCollapsed}
         isInert={isCompactNav && !isDrawerOpen}
         navigationRef={sidebarNavigationRef}
@@ -134,6 +137,7 @@ function AppShell({
           isDrawerOpen={isDrawerOpen}
           isSidebarCollapsed={isSidebarCollapsed}
           sidebarToggleRef={sidebarToggleRef}
+          onOpenAccount={onOpenAccount}
           onToggleSidebar={handleToggleSidebar}
           onToggleTheme={onToggleTheme}
           theme={theme}

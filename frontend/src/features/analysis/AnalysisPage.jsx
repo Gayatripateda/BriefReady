@@ -1,6 +1,7 @@
 import { Button } from "../../components/ui/Button.jsx";
 import { CopyButton } from "../../components/ui/CopyButton.jsx";
 import { Icon } from "../../components/ui/Icon.jsx";
+import { isExampleRequest } from "./sampleData.js";
 
 const requirementCategories = [
   {
@@ -206,11 +207,26 @@ function AnalysisPage({
   onClearRequest,
   onLoadSample,
   onOpenBrief,
+  onOpenQuestions,
   onRequestChange,
   onResetAnalysis,
+  questions,
   requestText,
 }) {
   const hasRequest = Boolean(requestText.trim());
+  const hasUnansweredQuestions = Boolean(
+    analysisResult &&
+      questions.some(
+        (question) =>
+          !question.historyOnly && !question.answer?.trim(),
+      ),
+  );
+  const nextStepLabel = hasUnansweredQuestions
+    ? "Next, clarify unanswered questions"
+    : "Next, shape the project brief";
+  const nextStepDescription = hasUnansweredQuestions
+    ? "Review the open questions and record the client's answers."
+    : "Capture the goal, scope, deliverables, and open decisions.";
 
   return (
     <div className="br-page">
@@ -233,7 +249,13 @@ function AnalysisPage({
           <span className="br-step-number">01</span>
           <div>
             <h2>Start with the original request</h2>
-            <p>Your text is saved in this browser as you edit it.</p>
+            <p>Your original request is the source for requirement evidence.</p>
+            {isExampleRequest(requestText) && (
+              <p className="br-example-label">
+                Example project · demo content. Replace this request with your
+                client&apos;s words before starting a real project.
+              </p>
+            )}
           </div>
           {hasRequest && <CopyButton text={requestText} label="Copy request" />}
         </div>
@@ -291,6 +313,11 @@ function AnalysisPage({
             </div>
           </div>
         </form>
+        <p className="br-request-guidance">
+          Describe the client&apos;s goals and constraints in their own words.
+          BriefReady will separate stated details from uncertainties and quote
+          the source phrases behind its findings.
+        </p>
         <div className="br-preview-note">
           <Icon name="help" size={15} />
           <span>
@@ -307,7 +334,10 @@ function AnalysisPage({
               <span className="br-step-number">02</span>
               <h2>Requirement analysis</h2>
             </div>
-            <p>Analysis output is returned by the configured backend.</p>
+            <p>
+              Treat these as AI-generated findings to verify against the quoted
+              source evidence before using them in your brief.
+            </p>
           </div>
           <span className="br-demo-badge">BACKEND ANALYSIS</span>
         </div>
@@ -332,16 +362,22 @@ function AnalysisPage({
         </div>
       </section>
 
-      <button className="br-next-step" onClick={onOpenBrief} type="button">
-        <span className="br-next-step-icon">
-          <Icon name="fileText" size={18} />
-        </span>
-        <span className="br-next-step-copy">
-          <strong>Next, shape the project brief</strong>
-          <span>Capture the goal, scope, deliverables, and open decisions.</span>
-        </span>
-        <Icon name="arrowUpRight" size={17} />
-      </button>
+      {analysisResult && (
+        <button
+          className="br-next-step"
+          onClick={hasUnansweredQuestions ? onOpenQuestions : onOpenBrief}
+          type="button"
+        >
+          <span className="br-next-step-icon">
+            <Icon name="fileText" size={18} />
+          </span>
+          <span className="br-next-step-copy">
+            <strong>{nextStepLabel}</strong>
+            <span>{nextStepDescription}</span>
+          </span>
+          <Icon name="arrowUpRight" size={17} />
+        </button>
+      )}
     </div>
   );
 }

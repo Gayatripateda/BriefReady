@@ -30,6 +30,7 @@ const navigationGroups = [
 function Sidebar({
   accountEmail,
   activeView,
+  isExampleProject,
   isCollapsed,
   isInert,
   navigationRef,
@@ -37,7 +38,9 @@ function Sidebar({
   onNavigate,
   projectName,
 }) {
-  const displayProjectName = projectName.trim() || "Untitled project";
+  const displayProjectName = isExampleProject
+    ? "Example project"
+    : projectName.trim() || "Untitled project";
   const projectInitial = displayProjectName.charAt(0).toUpperCase();
   const accountLabel = accountEmail || "Local workspace";
   const accountInitial = accountEmail?.charAt(0).toUpperCase() || "L";
@@ -82,7 +85,9 @@ function Sidebar({
         <span className="br-project-avatar">{projectInitial}</span>
         <span className="br-project-copy">
           <strong>{displayProjectName}</strong>
-          <span>Current project</span>
+          <span>
+            {isExampleProject ? "Demo content · not saved" : "Current project"}
+          </span>
         </span>
       </div>
 

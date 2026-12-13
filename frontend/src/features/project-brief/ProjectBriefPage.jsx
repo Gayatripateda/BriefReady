@@ -38,7 +38,13 @@ const briefFields = [
   },
 ];
 
-function EditableBrief({ brief, onChange, onSave, onSaveBrief, saveHint }) {
+function EditableBrief({
+  brief,
+  onChange,
+  onSave,
+  onSaveBrief,
+  saveHint,
+}) {
   const briefText = briefFields
     .map((field) => `${field.label}\n${brief[field.id]}`)
     .join("\n\n");
@@ -51,7 +57,10 @@ function EditableBrief({ brief, onChange, onSave, onSaveBrief, saveHint }) {
             <span className="br-step-number">01</span>
             <h2>Project brief</h2>
           </div>
-          <p>Edit the draft together before sharing it with your client.</p>
+          <p>
+            This AI-assisted draft is yours to check against the source and
+            client answers before review.
+          </p>
         </div>
         <CopyButton text={briefText} label="Copy brief" />
       </div>
@@ -177,6 +186,8 @@ function ProjectBriefPage({
   onBriefChange,
   onSave,
   onSaveBrief,
+  onOpenReview,
+  isExample,
   saveHint = "Edits auto-save in this browser",
   onToggleDeliverable,
 }) {
@@ -194,14 +205,39 @@ function ProjectBriefPage({
           <Icon name="fileText" size={19} />
         </span>
       </header>
-      {!analysisResult && (
+      {(!analysisResult || isExample) && (
         <section className="br-client-note" role="status">
           <span className="br-client-note-icon">
             <Icon name="help" size={17} />
           </span>
           <p>
-            <strong>No API analysis is saved.</strong> The editable brief and
-            checklist are local sample or draft content, not analysis results.
+            {isExample && (
+              <>
+                <strong>Example project · demo content.</strong>{" "}
+                Replace it with your client&apos;s request before starting a
+                real project.{" "}
+              </>
+            )}
+            {!analysisResult && (
+              <>
+                <strong>No API analysis is saved.</strong> The editable brief
+                and checklist are local sample or draft content, not analysis
+                results.
+              </>
+            )}
+          </p>
+        </section>
+      )}
+      {analysisResult && (
+        <section className="br-client-note" role="note">
+          <span className="br-client-note-icon">
+            <Icon name="help" size={17} />
+          </span>
+          <p>
+            <strong>Review before you rely on it.</strong> The analysis and
+            suggested brief are AI-generated. Check source evidence and keep
+            unanswered decisions visible; client answers and your edits are
+            recorded separately.
           </p>
         </section>
       )}
@@ -218,6 +254,26 @@ function ProjectBriefPage({
           onToggle={onToggleDeliverable}
         />
       </div>
+      {analysisResult && (
+        <section
+          aria-label="Next step"
+          className="br-next-step br-next-step-panel"
+        >
+          <span className="br-next-step-icon">
+            <Icon name="check" size={18} />
+          </span>
+          <span className="br-next-step-copy">
+            <strong>Next, review the project with a person</strong>
+            <span>Check requirements, evidence, client answers, and open decisions.</span>
+          </span>
+          <Button
+            className="br-primary-button"
+            onClick={onOpenReview}
+          >
+            Continue to human review
+          </Button>
+        </section>
+      )}
     </div>
   );
 }

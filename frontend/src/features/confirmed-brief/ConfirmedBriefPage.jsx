@@ -8,6 +8,8 @@ function ConfirmedBriefPage({
   clarificationAnswers = [],
   deliverables,
   onEdit,
+  onManageProjects,
+  isAccountProject,
   reviewStatus,
 }) {
   if (!analysis || reviewStatus !== "confirmed") {
@@ -54,8 +56,11 @@ function ConfirmedBriefPage({
           <p className="br-eyebrow">PROJECT WORKSPACE / CONFIRMED BRIEF</p>
           <h1>{brief.projectName || "Confirmed project brief"}</h1>
           <p className="br-page-description">
-            Human-reviewed project plan. This confirmation is stored in this
-            browser.
+            Human-reviewed project plan.{" "}
+            {isAccountProject
+              ? "Saved to your account."
+              : "Saved in this browser."}{" "}
+            Client approval is separate from this review.
           </p>
         </div>
         <span className="br-saved-status is-confirmed">
@@ -140,8 +145,11 @@ function ConfirmedBriefPage({
         </div>
         <div className="br-panel-footer">
           <span className="br-save-hint">
-            Confirmed by a human reviewer
+            Reviewed and confirmed
           </span>
+          <Button onClick={onManageProjects} variant="ghost">
+            Manage saved projects
+          </Button>
           <Button onClick={onEdit} variant="secondary">
             Edit and review again
           </Button>

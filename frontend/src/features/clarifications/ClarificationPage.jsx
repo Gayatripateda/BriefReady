@@ -15,7 +15,9 @@ function ClarificationQuestions({
   questions,
   onToggle,
 }) {
-  const unresolved = questions.filter((question) => !question.resolved).length;
+  const unanswered = questions.filter(
+    (question) => !question.historyOnly && !question.answer?.trim(),
+  ).length;
   const questionText = questions
     .map(
       (question, index) =>
@@ -46,8 +48,14 @@ function ClarificationQuestions({
           <Icon name="help" size={17} />
         </span>
         <span>
-          <strong>{unresolved} questions still open</strong>
-          <small>Mark a question resolved when you have an answer.</small>
+          <strong>
+            {unanswered} {unanswered === 1 ? "question needs" : "questions need"}{" "}
+            an answer
+          </strong>
+          <small>
+            Record what the client confirms, then reanalyze to update the
+            requirements.
+          </small>
         </span>
       </div>
       <div className="br-question-list">
@@ -175,6 +183,8 @@ function ClarificationPage({
   onAnswerChange,
   onReanalyze,
   onToggleQuestion,
+  onViewAnalysis,
+  onOpenBrief,
   questions,
 }) {
   const hasAnswers = questions.some((question) => question.answer?.trim());
@@ -186,7 +196,8 @@ function ClarificationPage({
           <p className="br-eyebrow">PROJECT WORKSPACE / CLARIFICATIONS</p>
           <h1>Ask the right questions.</h1>
           <p className="br-page-description">
-            Get the missing details before they become project surprises.
+            Resolve important unknowns before they become scope, cost or
+            timeline surprises.
           </p>
         </div>
         <span className="br-page-icon br-page-icon-amber">
@@ -216,8 +227,8 @@ function ClarificationPage({
           <div>
             <h2>Update the analysis</h2>
             <p>
-              Add client answers above, then send the original request and
-              confirmed details back to the configured analysis API.
+              Reanalysis considers the original request together with your
+              recorded client answers.
             </p>
             <p className="br-priority-explanation">
               Priorities update as answers resolve dependencies. Reanalysis can
@@ -230,9 +241,13 @@ function ClarificationPage({
             </p>
           )}
           {analysisState?.status === "error" && (
-            <p className="br-reanalysis-error" role="alert">
-              Reanalysis failed: {analysisState.message}
-            </p>
+            <div className="br-reanalysis-error" role="alert">
+              <p>Reanalysis failed: {analysisState.message}</p>
+              <small>
+                Your answers and previous analysis are still available. You can
+                retry when ready.
+              </small>
+            </div>
           )}
           <Button
             className="br-primary-button"
@@ -243,9 +258,15 @@ function ClarificationPage({
           </Button>
           {analysisState?.status === "success" &&
             analysisState.mode === "reanalyze" && (
-              <p aria-live="polite" className="br-reanalysis-status" role="status">
-                Updated results are available in Analyze request.
-              </p>
+              <div aria-live="polite" className="br-reanalysis-status" role="status">
+                <p>
+                  Reanalysis complete. The original request and recorded
+                  answers are reflected in the updated results.
+                </p>
+                <Button onClick={onViewAnalysis} variant="secondary">
+                  View updated analysis
+                </Button>
+              </div>
             )}
         </section>
       )}
@@ -254,11 +275,29 @@ function ClarificationPage({
           <Icon name="sparkles" size={17} />
         </span>
         <p>
-          <strong>Good clarification builds trust.</strong> Share these as a
-          conversation starter, not a checklist your client has to get
-          perfectly right.
+          <strong>How to use these questions.</strong> Priorities reflect
+          potential project impact; quoted source evidence shows what prompted
+          each question. Record the client&apos;s answer or confirmed detail.
+          Reanalysis considers those answers together with the original request.
         </p>
       </section>
+      <button
+        className="br-next-step"
+        onClick={onOpenBrief}
+        type="button"
+      >
+        <span className="br-next-step-icon">
+          <Icon name="fileText" size={18} />
+        </span>
+        <span className="br-next-step-copy">
+          <strong>Continue to Project Brief</strong>
+          <span>
+            Review and edit the project plan. You can return to unanswered
+            questions at any time.
+          </span>
+        </span>
+        <Icon name="arrowUpRight" size={17} />
+      </button>
     </div>
   );
 }

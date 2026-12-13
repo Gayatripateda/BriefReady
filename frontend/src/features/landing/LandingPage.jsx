@@ -1,86 +1,83 @@
 import { Button } from "../../components/ui/Button.jsx";
 import { Icon } from "../../components/ui/Icon.jsx";
 
-function LandingPage({ onNavigate, savedBriefCount, workspace }) {
-  const hasAnalysis = Boolean(workspace.analysis);
-  const hasActiveQuestions = workspace.questions.some(
-    (question) => !question.historyOnly,
-  );
-  const continueView = !hasAnalysis
-    ? "analysis"
-    : workspace.reviewStatus === "confirmed"
-      ? "confirmed"
-      : hasActiveQuestions
-        ? "questions"
-        : "review";
-  const continueLabel =
-    continueView === "confirmed" ? "View confirmed brief" : "Continue workflow";
+const workflowSteps = [
+  ["01", "Capture", "Start with the client's original request."],
+  ["02", "Clarify", "Resolve open questions by impact."],
+  ["03", "Review", "Trace requirements back to evidence."],
+  ["04", "Build", "Share a brief everyone can trust."],
+];
 
+function LandingPage({ onGetStarted, theme }) {
   return (
-    <div className="br-page br-home-page">
-      <header className="br-home-hero">
-        <p className="br-eyebrow">BRIEFREADY / PROJECT WORKSPACE</p>
-        <h1>Turn a client idea into a brief everyone can trust.</h1>
-        <p>
-          Start with the client&apos;s words, clarify what is missing, and review
-          the plan before you confirm it.
-        </p>
-        <div className="br-home-actions">
-          <Button
-            className="br-primary-button"
-            onClick={() => onNavigate("analysis")}
-          >
-            <Icon name="sparkles" size={16} />
-            Start an analysis
-          </Button>
-          <Button
-            onClick={() => onNavigate("saved")}
-            variant="secondary"
-          >
-            <Icon name="fileText" size={16} />
-            Saved briefs ({savedBriefCount})
-          </Button>
-        </div>
+    <div className="app-root br-public-root" data-theme={theme}>
+      <header className="br-public-header">
+        <a aria-label="BriefReady home" className="br-public-brand" href="/">
+          <span className="br-public-brand-mark">
+            <Icon name="sparkles" size={18} />
+          </span>
+          <span>
+            <strong>BriefReady</strong>
+            <small>Never guess. Clarify before you build.</small>
+          </span>
+        </a>
+        <Button onClick={onGetStarted} variant="ghost">
+          Sign in
+        </Button>
       </header>
 
-      <section aria-label="BriefReady workflow" className="br-workflow-steps">
-        {[
-          ["01", "Submit", "Add the original request."],
-          ["02", "Clarify", "Capture client answers and reanalyze."],
-          ["03", "Review", "Check requirements and edit the brief."],
-          ["04", "Confirm", "Save an approved project brief."],
-        ].map(([number, title, description]) => (
-          <article className="br-workflow-step" key={number}>
-            <span>{number}</span>
-            <h2>{title}</h2>
-            <p>{description}</p>
-          </article>
-        ))}
-      </section>
-
-      <section className="br-home-current">
-        <div>
-          <p className="br-eyebrow">CURRENT WORKSPACE</p>
-          <h2>{workspace.brief.projectName || "Untitled project"}</h2>
-          <p>
-            {workspace.reviewStatus === "confirmed"
-              ? "The latest analysis and client answers are saved in your confirmed brief."
-              : hasAnalysis
-                ? hasActiveQuestions
-                  ? "Backend analysis is saved. Continue with client clarifications."
-                  : "Analysis is saved with no outstanding questions. Continue to human review."
-                : "This browser has a request draft. No AI analysis is shown until the backend returns one."}
+      <main className="br-public-main">
+        <section aria-labelledby="public-hero-title" className="br-public-hero">
+          <p className="br-eyebrow">FROM CLIENT IDEA TO CLEAR SCOPE</p>
+          <h1 id="public-hero-title">
+            Turn unclear ideas into build-ready requirements.
+          </h1>
+          <p className="br-public-description">
+            BriefReady turns client conversations into traceable requirements,
+            focused clarifications, and a review-ready project brief while
+            keeping assumptions visible along the way.
           </p>
-        </div>
-        <Button
-          onClick={() =>
-            onNavigate(continueView)
-          }
-          variant="secondary"
+          <div className="br-public-actions">
+            <Button className="br-primary-button" onClick={onGetStarted}>
+              Get started
+              <Icon name="arrowRight" size={16} />
+            </Button>
+            <a
+              className="button button-secondary button-medium"
+              href="#how-it-works"
+            >
+              Explore How It Works
+            </a>
+          </div>
+          <p className="br-public-note">
+            Your project workspace is available after you sign in.
+          </p>
+        </section>
+
+        <section
+          aria-labelledby="how-it-works-title"
+          className="br-public-process"
+          id="how-it-works"
         >
-          {hasAnalysis ? continueLabel : "Continue request"}
-        </Button>
-      </section>
+          <div className="br-public-process-heading">
+            <p className="br-eyebrow">A CLEAR PATH FOR EVERY PROJECT</p>
+            <h2 id="how-it-works-title">From first ask to shared understanding.</h2>
+          </div>
+          <ol className="br-public-workflow">
+            {workflowSteps.map(([number, title, description]) => (
+              <li key={number}>
+                <span aria-hidden="true">{number}</span>
+                <h3>{title}</h3>
+                <p>{description}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </main>
+      <footer className="br-public-footer">
+        Evidence stays connected. Decisions stay visible. Your team moves forward
+        with confidence.
+      </footer>
     </div>
   );
 }
